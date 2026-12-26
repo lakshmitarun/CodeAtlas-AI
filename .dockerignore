@@ -1,0 +1,6 @@
+*
+!package.json
+!package-lock.json
+!worker
+!worker/parser
+!worker/parser/**

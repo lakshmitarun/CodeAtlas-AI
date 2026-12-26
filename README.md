@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CodeAtlas AI
 
-## Getting Started
+An engineering workspace combining evidence-linked repository architecture (CodeAtlas) and static diagnostics (AutoCodeSensei). Version 1 targets public JavaScript/TypeScript repositories without executing their code. Core analysis will work without an LLM.
 
-First, run the development server:
+This checkout implements Supabase account access, public GitHub import, pinned snapshots, durable jobs, a separate static-analysis worker, a redesigned repository workspace, an interactive dependency map, inventory/findings results, RLS and automated checks. See [worker setup](docs/analysis-worker.md), [import setup](docs/repository-import.md), [the PDF comparison](docs/implementation-status.md) and [threat model](docs/threat-model.md). AI is not implemented.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Local development
+
+Requirements: Node.js 24 and npm. Use a dedicated Supabase project or local Supabase stack. No paid service is required.
+
+1. Run `npm ci`.
+2. Copy `.env.example` to `.env.local` if you do not already have that file. Keep existing credentials private.
+3. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from Supabase's Connect dialog. Use an `sb_publishable_...` key, never a secret/service-role key. Set `APP_URL=http://localhost:3000` for development.
+4. Apply `supabase/migrations/202612250001_foundation.sql` to the dedicated project using its SQL editor or a migration runner. It expects the standard Supabase auth schema/roles. Do not apply it twice or to an unrelated project. With the Supabase CLI and a local Docker stack, initialize/start the stack and apply with `supabase db reset` only against that disposable local database. No database has been modified automatically by this change.
+5. In Supabase Auth, enable email/password, require email confirmation, and configure a minimum password length of 12. Set Site URL to `http://localhost:3000` and allow redirect URL `http://localhost:3000/auth/callback`. Keep the default PKCE-compatible confirmation email linking to `{{ .ConfirmationURL }}`. Confirmation must be opened in the browser that started registration.
+6. Apply `supabase/migrations/202612250002_repository_import.sql` once after the foundation migration. If the foundation was already applied, run only this new migration.
+7. Apply `supabase/migrations/202612250003_analysis_worker.sql` once after migration 002. Provision the restricted runner password and `.env.worker` using [worker setup](docs/analysis-worker.md). Choose Docker or explicitly enable the local development parser mode.
+8. Run `npm run dev`, then open `http://localhost:3000`. Sign in and import a public repository. Run `npm run worker` in a second terminal. Refresh the dashboard for results. The worker can process existing queued imports.
+
+Without Supabase configuration, development shows setup guidance; partial/invalid settings fail startup with variable names only. Production requires both Supabase settings and an explicit HTTPS `APP_URL`; use the exact origin and matching Auth allowlist for that deployment. Never copy the fake CI settings into a real deployment.
+
+Import and the worker work without a GitHub token within GitHub's public request allowance. Optionally set public-read `GITHUB_TOKEN` separately in each process's environment. The worker requires `WORKER_DATABASE_URL` in `.env.worker`; the web app does not. No source is sent to an AI provider. Groq and Redis are not required.
+
+## Verification
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`npm run check` runs all four. Build uses production configuration validation; set an explicit HTTPS `APP_URL` in its environment. The build does not require a worker or fetch Google Fonts. Tests use isolated in-memory PostgreSQL through PGlite; no live database or real credentials are required. They execute the migration and test two-user ownership, anonymous denial, result-write restrictions, worker permissions, cross-snapshot constraints and cleanup. API tests verify ownership filters, pagination, request IDs and safe errors.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+CI uses fake public settings, runs these checks and audits production dependencies. PGlite models the Supabase Auth database interface; live email confirmation, session refresh, PostgREST grants and real deployment role provisioning still need integration testing. Before releasing, use two real accounts to verify login/logout and cross-account denial against an isolated Supabase project.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Database access boundary
 
-## Learn More
+All eleven application tables use RLS. Users can read only their own rows and update their own display name. Direct project/job/result writes remain denied. Quota-limited import and job cancellation use narrow owner-bound functions. Project deletion and AI/chat writes are not exposed. Queued metadata is untrusted and must be revalidated by the future worker.
 
-To learn more about Next.js, take a look at the following resources:
+The foundation creates `codeatlas_worker` as NOLOGIN, NOINHERIT, NOBYPASSRLS. Migration 003 restricts writes to lease-checked functions and creates `codeatlas_runner` as NOLOGIN until you set its password and enable login. Do not grant worker membership to `anon`, `authenticated` or `authenticator`, and never use a database owner/service-role credential. No password is generated in source and no live worker is started automatically.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Next milestone
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Verify Docker isolation, then expand deterministic rules, embedded source viewing and API/database flow inference. Hosted runner connectivity has been verified in development. Keep [worker limitations](docs/analysis-worker.md) visible; static analysis does not establish runtime certainty or prove safety.
 
-## Deploy on Vercel
+## Architecture workspace
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Open an analyzed repository from the dashboard. Switch between folder and file dependency maps, filter by path or top-level directory, and select nodes or connections to inspect import evidence. Source links point to the analyzed commit. The Files tab searches the complete loaded inventory and paginates it; Findings currently shows up to 100 stored findings.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The graph API requires an authenticated owner and a completed snapshot. It reads all bounded dependency pages rather than silently truncating at Supabase's response limit. The canvas draws at most 250 nodes and 2,000 grouped connections and shows an explicit limit notice; narrow the filters for large repositories. JSON export contains the complete stored graph, up to the API bounds of 1,000 files and 20,000 import records. Unresolved imports and analysis limitations remain visible. No additional migration or environment setting is needed for this interface.

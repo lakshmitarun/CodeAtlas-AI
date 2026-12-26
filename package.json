@@ -6,21 +6,43 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "worker": "node --env-file-if-exists=.env.worker --import tsx worker/main.ts",
+    "worker:once": "node --env-file-if-exists=.env.worker --import tsx worker/main.ts --once",
+    "worker:build-sandbox": "docker build -f worker/parser/Dockerfile -t codeatlas-parser:local .",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
+    "@dagrejs/dagre": "3.1.5",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.121.0",
+    "@xyflow/react": "13.1.0",
+    "lucide-react": "1.96.0",
     "next": "16.5.3",
+    "pg": "8.23.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "tar-stream": "3.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/dagre": "0.7.54",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "eslint": "^10",
+    "@types/tar-stream": "3.1.5",
+    "eslint": "^10.17.0",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
   }
 }
