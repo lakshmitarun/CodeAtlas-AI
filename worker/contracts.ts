@@ -16,7 +16,7 @@ export const resultSchema = z.object({
   coverage:z.object({eligible_files:z.number().int().min(1),excluded_entries:z.number().int().min(0),unresolved_imports:z.number().int().min(0),
     frameworks:z.array(z.string().max(30)).max(10),limitations:z.array(z.string().max(300)).max(10),
     external_imports:z.number().int().nonnegative().optional(),asset_imports:z.number().int().nonnegative().optional(),flows:flowAnalysisSchema.optional(),
-    escaped_json_ld:z.array(z.object({path:safePath,line_start:line,line_end:line})).max(5000).optional()}),
+    escaped_json_ld:z.array(z.object({path:safePath,line_start:line,line_end:line})).max(5000).optional(), checks:z.array(z.string().min(1).max(100)).max(20).optional()}),
 }).superRefine((result, ctx) => {
   const files=new Map(result.files.map((f)=>[f.path,f]));
   if(files.size!==result.files.length || result.coverage.eligible_files!==files.size) ctx.addIssue({code:"custom",message:"Invalid coverage"});
@@ -37,7 +37,7 @@ export const resultSchema = z.object({
 export type AnalysisResult=z.infer<typeof resultSchema>;
 export type SourceFile={path:string;content:string};
 export const claimSchema=z.object({jobId:z.uuid(),snapshotId:z.uuid(),leaseToken:z.uuid(),owner:z.string(),repo:z.string(),githubRepoId:z.coerce.number().int().positive().safe(),
-  commitSha:z.string().regex(/^[a-f0-9]{40}$/),analyzerVersion:z.enum(["js-ts-v1","js-ts-v2","js-ts-v3","js-ts-v4","js-ts-v5"]),deadlineAt:z.iso.datetime({offset:true})});
+  commitSha:z.string().regex(/^[a-f0-9]{40}$/),analyzerVersion:z.enum(["js-ts-v1","js-ts-v2","js-ts-v3","js-ts-v4","js-ts-v5","js-ts-v6"]),deadlineAt:z.iso.datetime({offset:true})});
 export type ClaimedJob=z.infer<typeof claimSchema>;
 export type Limits=ReturnType<typeof parseAnalysisLimits>;
 

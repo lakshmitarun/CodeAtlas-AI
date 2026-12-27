@@ -4,6 +4,7 @@ import { createResolver } from "./resolver.mjs";
 import { detectFlows } from "./flows.mjs";
 import { createInMemoryChecker } from "./bindings.mjs";
 import { jsonLdRecognizer } from "./json-ld.mjs";
+import { detectSecurityFindings, supportedChecks } from "./findings.mjs";
 
 // Source strings are parsed as data. Never load tsconfig, plugins, repo modules,
 // package scripts, ESLint config, or call the compiler's filesystem resolvers.
@@ -14,7 +15,7 @@ import { jsonLdRecognizer } from "./json-ld.mjs";
  */
 export function analyze(files, excludedEntries = 0) {
   const result = { files: [], symbols: [], dependencies: [], findings: [], coverage: {
-    eligible_files: files.length, excluded_entries: excludedEntries, unresolved_imports: 0, external_imports: 0, asset_imports: 0, frameworks: [], escaped_json_ld: [],
+    eligible_files: files.length, excluded_entries: excludedEntries, unresolved_imports: 0, external_imports: 0, asset_imports: 0, frameworks: [], escaped_json_ld: [], checks: [...supportedChecks],
     limitations: ["Syntax and deterministic pattern checks only; no full type checking or runtime execution.",
       "Relative imports and declared JSONC path aliases are resolved in memory; dynamic configuration and package exports are not executed.",
       "API/database flows cover literal Express/Next app routes and recognized clients. Import reachability is a candidate connection, not a proven call path.",
@@ -39,9 +40,6 @@ export function analyze(files, excludedEntries = 0) {
       language === "tsx" ? ts.ScriptKind.TSX : language === "jsx" ? ts.ScriptKind.JSX : language === "typescript" ? ts.ScriptKind.TS : ts.ScriptKind.JS);
     sources.push(source);
     const lineAt = (offset) => source.getLineAndCharacterOfPosition(Math.max(0, offset)).line + 1;
-    const finding = (node, rule, severity, message, remediation) => result.findings.push({ path: file.path, rule_id: rule,
-      severity, confidence: "high", category: rule.startsWith("syntax") ? "syntax" : "security",
-      line_start: lineAt(node.getStart(source)), line_end: lineAt(node.getEnd()), message, remediation });
     for (const diagnostic of source.parseDiagnostics ?? []) {
       const position = lineAt(diagnostic.start ?? 0);
       result.findings.push({ path: file.path, rule_id: `syntax/TS${diagnostic.code}`, severity: "high", confidence: "high", category: "syntax",
@@ -68,11 +66,7 @@ export function analyze(files, excludedEntries = 0) {
       if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node) && node.moduleSpecifier) addImport(node.moduleSpecifier, node);
       if (ts.isCallExpression(node)) {
         if (node.expression.kind === ts.SyntaxKind.ImportKeyword || ts.isIdentifier(node.expression) && node.expression.text === "require") addImport(node.arguments[0], node);
-        if (ts.isIdentifier(node.expression) && node.expression.text === "eval") finding(node, "security/dynamic-eval", "medium",
-          "Direct eval may execute dynamically supplied code.", "Replace dynamic evaluation with explicit parsing or a fixed set of operations; review input trust.");
       }
-      if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "Function") finding(node, "security/function-constructor", "medium",
-        "The Function constructor can execute dynamically supplied code.", "Prefer explicit functions and validate any externally supplied expressions.");
       if (ts.isJsxAttribute(node) && node.name.getText(source) === "dangerouslySetInnerHTML") {
         rawHtml.push({ node, source, path: file.path });
         if (rawHtml.length > 5000) throw new Error("RESULT_LIMIT");
@@ -83,6 +77,8 @@ export function analyze(files, excludedEntries = 0) {
     if (result.symbols.length > 20000 || result.dependencies.length > 20000 || result.findings.length > 5000) throw new Error("RESULT_LIMIT");
   }
   const checker = createInMemoryChecker(sources);
+  result.findings.push(...detectSecurityFindings(sources,checker));
+  if (result.findings.length > 5000) throw new Error("RESULT_LIMIT");
   const recognized = jsonLdRecognizer(sources, checker);
   for (const { node, source, path } of rawHtml) {
     const line_start = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
