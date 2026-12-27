@@ -7,6 +7,7 @@ export function WorkspaceShell({ children, email, project, active = "repositorie
 }) {
   const links = project ? [
     { key: "overview", label: "Overview", icon: LayoutDashboard }, { key: "architecture", label: "Architecture map", icon: Network },
+    { key: "flows", label: "API & database", icon: GitBranch },
     { key: "findings", label: "Code findings", icon: TriangleAlert }, { key: "files", label: "File explorer", icon: FileCode2 },
   ] : [];
   return <div className="workspace">

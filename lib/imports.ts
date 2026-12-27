@@ -4,6 +4,7 @@ import { apiResponse } from "./api";
 import { parseRepository } from "./github/repository";
 import { GitHubError, resolvePublicRepository } from "./github/client";
 import { createSupabaseServerClient } from "./supabase/server";
+import { localImportQuotaEnabled } from "./local-testing";
 
 const importBody = z.object({ repository: z.string().trim().min(3).max(250) }).strict();
 const resultSchema = z.object({ projectId: z.uuid(), snapshotId: z.uuid(), jobId: z.uuid(),
@@ -40,7 +41,7 @@ export function importFailure(error: { message?: string; code?: string }) {
   const codes: Record<string, number> = {
     UNAUTHENTICATED: 401, IMPORT_RATE_LIMIT: 429, ACTIVE_JOB_EXISTS: 409,
     PROJECT_LIMIT: 409, SNAPSHOT_LIMIT: 409, RETRY_LIMIT: 409, GLOBAL_JOB_LIMIT: 429,
-    INVALID_IMPORT_TICKET: 409, INVALID_REPOSITORY: 400,
+    INVALID_IMPORT_TICKET: 409, INVALID_REPOSITORY: 400, LOCAL_TESTING_NOT_ENABLED: 403,
   };
   const code = message && Object.hasOwn(codes, message) ? message :
     error.code === "PGRST202" || error.code === "42883" ? "IMPORT_SETUP_REQUIRED" : "IMPORT_UNAVAILABLE";
@@ -78,7 +79,7 @@ export async function importRepository(request: Request, expectedProjectId?: str
       try { identifier = parseRepository(parsed.data.repository); }
       catch { return apiResponse({ error: { code: "INVALID_REPOSITORY" } }, 400); }
     }
-    const { data: ticket, error: quotaError } = await supabase.rpc("reserve_repository_import");
+    const { data: ticket, error: quotaError } = await supabase.rpc(localImportQuotaEnabled(request, process.env) ? "reserve_repository_import_local" : "reserve_repository_import");
     if (quotaError) return importFailure(quotaError);
     if (!z.uuid().safeParse(ticket).success) return apiResponse({ error: { code: "IMPORT_UNAVAILABLE" } }, 503);
     const resolved = await resolvePublicRepository(identifier);

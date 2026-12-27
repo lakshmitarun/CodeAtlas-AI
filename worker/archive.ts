@@ -8,7 +8,7 @@ const excluded=new Set(["node_modules","vendor","dist","build","out","coverage",
 export function eligiblePath(path:string) {
   const parts=path.split("/");
   if(parts.some((part)=>excluded.has(part.toLowerCase())||part.startsWith("."))) return false;
-  return /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path)&& !/\.min\.[cm]?js$/.test(path) || parts.at(-1)==="package.json";
+  return /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path)&& !/\.min\.[cm]?js$/.test(path) || parts.at(-1)==="package.json" || /^(?:tsconfig|jsconfig)(?:\.[A-Za-z0-9_-]+)?\.json$/.test(parts.at(-1) ?? "");
 }
 
 export async function readArchive(input:Readable,limits:Limits,signal:AbortSignal) {

@@ -1,6 +1,7 @@
 export type GraphFile = { id: string; path: string; language: string; lineCount: number; sizeBytes: number };
 export type GraphEdge = { id: string; source: string; target: string; kind: string; confidence: string; evidencePath: string; evidenceLine: number };
-export type GraphData = { snapshotId: string; commitSha: string; analyzerVersion: string; files: GraphFile[]; edges: GraphEdge[] };
+import type { FlowAnalysis } from "./analysis-flow";
+export type GraphData = { snapshotId: string; commitSha: string; analyzerVersion: string; files: GraphFile[]; edges: GraphEdge[]; flows?: FlowAnalysis };
 export type MapNode = { id: string; label: string; path: string; kind: "file" | "folder"; language: string; fileIds: string[]; lines: number; internalImports: number };
 export type MapEdge = { id: string; source: string; target: string; evidenceIds: string[] };
 

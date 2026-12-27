@@ -1,6 +1,9 @@
 import ts from "typescript";
 import { createHash } from "node:crypto";
-import posix from "node:path/posix";
+import { createResolver } from "./resolver.mjs";
+import { detectFlows } from "./flows.mjs";
+import { createInMemoryChecker } from "./bindings.mjs";
+import { jsonLdRecognizer } from "./json-ld.mjs";
 
 // Source strings are parsed as data. Never load tsconfig, plugins, repo modules,
 // package scripts, ESLint config, or call the compiler's filesystem resolvers.
@@ -11,12 +14,15 @@ import posix from "node:path/posix";
  */
 export function analyze(files, excludedEntries = 0) {
   const result = { files: [], symbols: [], dependencies: [], findings: [], coverage: {
-    eligible_files: files.length, excluded_entries: excludedEntries, unresolved_imports: 0, frameworks: [],
+    eligible_files: files.length, excluded_entries: excludedEntries, unresolved_imports: 0, external_imports: 0, asset_imports: 0, frameworks: [], escaped_json_ld: [],
     limitations: ["Syntax and deterministic pattern checks only; no full type checking or runtime execution.",
-      "Only relative literal imports are resolved; package/alias/dynamic imports can remain unresolved.",
+      "Relative imports and declared JSONC path aliases are resolved in memory; dynamic configuration and package exports are not executed.",
+      "API/database flows cover literal Express/Next app routes and recognized clients. Import reachability is a candidate connection, not a proven call path.",
       "Potential security patterns require manual review; a completed scan does not prove code is safe."],
   } };
-  const paths = new Set(files.map((file) => file.path));
+  const resolveImport = createResolver(files);
+  const sources = [];
+  const rawHtml = [];
   for (const file of files) {
     const language = /\.tsx$/.test(file.path) ? "tsx" : /\.jsx$/.test(file.path) ? "jsx" : /\.[cm]?ts$/.test(file.path) ? "typescript" : /\.json$/.test(file.path) ? "json" : "javascript";
     result.files.push({ path: file.path, language, content_hash: createHash("sha256").update(file.content).digest("hex"),
@@ -25,12 +31,13 @@ export function analyze(files, excludedEntries = 0) {
       try {
         const manifest = JSON.parse(file.content);
         const names = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})]);
-        for (const name of ["next", "react", "express", "vite"]) if (names.has(name) && !result.coverage.frameworks.includes(name)) result.coverage.frameworks.push(name);
+        if (file.path.split("/").at(-1) === "package.json") for (const name of ["next", "react", "express", "vite", "mongoose", "mongodb", "@prisma/client", "@supabase/supabase-js", "@supabase/ssr"]) if (names.has(name) && !result.coverage.frameworks.includes(name)) result.coverage.frameworks.push(name);
       } catch { /* A malformed manifest is data, never executable configuration. */ }
       continue;
     }
     const source = ts.createSourceFile(file.path, file.content, ts.ScriptTarget.Latest, true,
       language === "tsx" ? ts.ScriptKind.TSX : language === "jsx" ? ts.ScriptKind.JSX : language === "typescript" ? ts.ScriptKind.TS : ts.ScriptKind.JS);
+    sources.push(source);
     const lineAt = (offset) => source.getLineAndCharacterOfPosition(Math.max(0, offset)).line + 1;
     const finding = (node, rule, severity, message, remediation) => result.findings.push({ path: file.path, rule_id: rule,
       severity, confidence: "high", category: rule.startsWith("syntax") ? "syntax" : "security",
@@ -44,15 +51,11 @@ export function analyze(files, excludedEntries = 0) {
     const addImport = (literal, node) => {
       if (!literal || !ts.isStringLiteralLike(literal)) { result.coverage.unresolved_imports++; return; }
       const specifier = literal.text;
-      if (!specifier.startsWith(".")) { result.coverage.unresolved_imports++; return; }
-      const base = posix.normalize(posix.join(posix.dirname(file.path), specifier));
-      if (base.startsWith("../") || base.startsWith("/")) { result.coverage.unresolved_imports++; return; }
-      const candidates = [base, ...[".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"].map((ext) => base + ext),
-        ...[".ts", ".tsx", ".js", ".jsx"].map((ext) => base + "/index" + ext)];
-      if (/\.[cm]?js$/.test(base)) candidates.push(base.replace(/\.js$/, ".ts").replace(/\.mjs$/, ".mts").replace(/\.cjs$/, ".cts"), base.replace(/\.js$/, ".tsx"));
-      const target = candidates.find((path) => paths.has(path));
-      if (!target) { result.coverage.unresolved_imports++; return; }
-      result.dependencies.push({ source_path: file.path, target_path: target, kind: "import", confidence: "high", evidence_line: lineAt(node.getStart(source)) });
+      const resolved = resolveImport(file.path, specifier);
+      if (resolved.kind === "external") { result.coverage.external_imports++; return; }
+      if (resolved.kind === "asset") { result.coverage.asset_imports++; return; }
+      if (resolved.kind !== "local") { result.coverage.unresolved_imports++; return; }
+      result.dependencies.push({ source_path: file.path, target_path: resolved.target, kind: "import", confidence: "high", evidence_line: lineAt(node.getStart(source)) });
     };
     for (const statement of source.statements) {
       const declarations = ts.isVariableStatement(statement) ? statement.declarationList.declarations : [statement];
@@ -70,12 +73,26 @@ export function analyze(files, excludedEntries = 0) {
       }
       if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "Function") finding(node, "security/function-constructor", "medium",
         "The Function constructor can execute dynamically supplied code.", "Prefer explicit functions and validate any externally supplied expressions.");
-      if (ts.isJsxAttribute(node) && node.name.getText(source) === "dangerouslySetInnerHTML") finding(node, "security/raw-html", "medium",
-        "Raw HTML rendering can introduce script injection when its input is untrusted.", "Review the input source and sanitize untrusted HTML with a trusted sanitizer before rendering.");
+      if (ts.isJsxAttribute(node) && node.name.getText(source) === "dangerouslySetInnerHTML") {
+        rawHtml.push({ node, source, path: file.path });
+        if (rawHtml.length > 5000) throw new Error("RESULT_LIMIT");
+      }
       ts.forEachChild(node, visit);
     };
     visit(source);
     if (result.symbols.length > 20000 || result.dependencies.length > 20000 || result.findings.length > 5000) throw new Error("RESULT_LIMIT");
   }
+  const checker = createInMemoryChecker(sources);
+  const recognized = jsonLdRecognizer(sources, checker);
+  for (const { node, source, path } of rawHtml) {
+    const line_start = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+    const line_end = source.getLineAndCharacterOfPosition(node.end).line + 1;
+    if (recognized(node)) result.coverage.escaped_json_ld.push({ path, line_start, line_end });
+    else result.findings.push({ path, rule_id: "security/raw-html", severity: "medium", confidence: "high", category: "security", line_start, line_end,
+      message: "Raw HTML rendering can introduce script injection when its input is untrusted. A recognized JSON-LD less-than escaping pattern was not confirmed here.",
+      remediation: "Review the source and input trust. For JSON-LD, serialize with the standard JSON.stringify and escape every less-than character afterward. For rendered HTML, use an appropriate trusted HTML sanitizer." });
+    if (result.findings.length > 5000 || result.coverage.escaped_json_ld.length > 5000) throw new Error("RESULT_LIMIT");
+  }
+  result.coverage.flows = detectFlows(sources, resolveImport, result.dependencies, checker);
   return result;
 }

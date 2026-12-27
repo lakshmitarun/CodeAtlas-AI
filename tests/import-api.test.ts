@@ -31,6 +31,17 @@ beforeEach(() => {
 });
 
 describe("GitHub import API", () => {
+  it("uses the test reservation only for explicitly enabled loopback development", async () => {
+    vi.stubEnv("NODE_ENV", "development"); vi.stubEnv("LOCAL_DISABLE_IMPORT_HOURLY_LIMIT", "1"); vi.stubEnv("APP_URL", "http://localhost:3000");
+    rpc.mockImplementation(async (name: string) => name.startsWith("reserve_repository_import") ? { data: id, error: null } : { data: { projectId: id, snapshotId: id, jobId: id, status: "queued", reused: false }, error: null });
+    try {
+      expect((await POST(request())).status).toBe(202);
+      expect(rpc).toHaveBeenNthCalledWith(1, "reserve_repository_import_local");
+      rpc.mockClear(); vi.stubEnv("NODE_ENV", "production");
+      expect((await POST(request())).status).toBe(202);
+      expect(rpc).toHaveBeenNthCalledWith(1, "reserve_repository_import");
+    } finally { vi.unstubAllEnvs(); }
+  });
   it("requires authentication before reading input or contacting GitHub", async () => {
     getUser.mockResolvedValue({ data: { user: null }, error: null });
     expect((await POST(request())).status).toBe(401);

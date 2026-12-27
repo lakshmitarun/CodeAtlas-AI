@@ -10,7 +10,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   if (authError || !user || user.is_anonymous) return apiResponse({ error: { code: "UNAUTHENTICATED" } }, 401);
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) return apiResponse({ error: { code: "NOT_FOUND" } }, 404);
-  const { data: snapshot, error } = await supabase.from("snapshots").select("id, project_id, status, commit_sha, analyzer_version").eq("id", id).maybeSingle();
+  const { data: snapshot, error } = await supabase.from("snapshots").select("id, project_id, status, commit_sha, analyzer_version, coverage").eq("id", id).maybeSingle();
   if (error) return apiResponse({ error: { code: "GRAPH_UNAVAILABLE" } }, 503);
   if (!snapshot) return apiResponse({ error: { code: "NOT_FOUND" } }, 404);
   const { data: project, error: ownerError } = await supabase.from("projects").select("id").eq("id", snapshot.project_id).eq("user_id", user.id).maybeSingle();

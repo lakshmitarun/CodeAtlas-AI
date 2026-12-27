@@ -4,7 +4,7 @@ import { memo, useMemo, useRef, useState } from "react";
 import { Background, BackgroundVariant, Controls, Handle, MarkerType, MiniMap, Position, ReactFlow,
   type Edge, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import dagre from "@dagrejs/dagre";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Box, Crosshair, Download, FileCode2, Folder, FolderTree, Info, Layers3, MousePointer2, Search, X } from "lucide-react";
+import { ArrowDown, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Box, Crosshair, Download, FileCode2, Folder, FolderTree, Info, Layers3, MousePointer2, Search, X } from "lucide-react";
 import { buildMap, shortName, type GraphData, type MapNode } from "@/lib/graph";
 import "@xyflow/react/dist/style.css";
 
@@ -44,6 +44,16 @@ export default function ArchitectureGraph({ graph, owner, repo }: { graph: Graph
     return view.nodes.map((node) => ({ id: node.id, type: "atlas" as const, data: { ...node },
       position: { x: layout.node(node.id).x - 110, y: layout.node(node.id).y - 36 } }));
   }, [view.nodes, view.edges]);
+  const canvasBounds: [[number, number], [number, number]] = positioned.length ? [
+    [Math.min(...positioned.map((node) => node.position.x)) - 240, Math.min(...positioned.map((node) => node.position.y)) - 240],
+    [Math.max(...positioned.map((node) => node.position.x)) + 460, Math.max(...positioned.map((node) => node.position.y)) + 312],
+  ] : [[-240, -240], [460, 312]];
+  const pan = (x: number, y: number) => {
+    const flow = instance.current;
+    if (!flow) return;
+    const viewport = flow.getViewport();
+    void flow.setViewport({ ...viewport, x: viewport.x + x, y: viewport.y + y }, { duration: 180 });
+  };
   const neighbors = new Set(selected ? view.edges.filter((edge) => edge.source === selected.id || edge.target === selected.id).flatMap((edge) => [edge.source, edge.target]) : []);
   const nodes: AtlasNode[] = positioned.map((node) => ({ ...node, selected: node.id === selectedId,
     style: { opacity: selected && node.id !== selected.id && !neighbors.has(node.id) ? .28 : 1 } }));
@@ -72,19 +82,27 @@ export default function ArchitectureGraph({ graph, owner, repo }: { graph: Graph
         <select aria-label="Filter graph by directory" value={scope} onChange={(event) => { setScope(event.target.value); clear(); }}><option value="all">All directories</option>{scopes.map((item) => <option key={item} value={item}>{item === "." ? "Root files" : item}</option>)}</select>
         <button className="icon-button map-export" onClick={exportGraph} aria-label="Export graph as JSON" title="Export graph as JSON"><Download size={16} /></button></div>
     </div>
+    <details className="map-reading-guide"><summary>How to read this architecture map</summary><p>Each box is a folder or file. An arrow means the source file imports code from the file it points to. Click a box to explore its files; click an arrow to see the exact source line.</p><p>Imports explain code structure. They do not prove the order in which features run. Colors follow folder names, rather than verified system roles.</p></details>
     <div className="map-body"><div className="map-canvas">
       <div className="map-caption"><span className="live-dot" />{mode === "folders" ? "FOLDER DEPENDENCIES" : "FILE DEPENDENCIES"}<span>{view.nodes.length} nodes · {view.edges.length} connections</span></div>
       {!view.nodes.length ? <div className="graph-no-results"><Search size={25} /><h3>No matching files</h3><p>Try another search or directory.</p><button className="secondary small-button" onClick={() => { setSearch(""); setScope("all"); }}>Reset filters</button></div> :
         <ReactFlow<AtlasNode, AtlasEdge> key={`${mode}:${scope}:${search}`} nodes={nodes} edges={edges} nodeTypes={nodeTypes}
           onInit={(flow) => { instance.current = flow; }} onNodeClick={(_event, node) => { setSelectedId(node.id); setSelectedEdgeId(null); }}
           onEdgeClick={(_event, edge) => { setSelectedEdgeId(edge.id); setSelectedId(null); }} onPaneClick={clear}
-          nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null} fitView fitViewOptions={{ padding: .22, maxZoom: 1.05 }}
-          minZoom={.05} maxZoom={2} onlyRenderVisibleElements aria-label="Repository architecture graph">
+          nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null} fitView fitViewOptions={{ padding: .15, minZoom: .35, maxZoom: 1.05 }}
+          panOnDrag panOnScroll zoomOnScroll={false} zoomOnPinch zoomOnDoubleClick={false} preventScrolling
+          translateExtent={canvasBounds} minZoom={.05} maxZoom={2} onlyRenderVisibleElements aria-label="Repository architecture graph">
           <Background color="#ccd9e1" gap={20} size={1} variant={BackgroundVariant.Dots} />
           <Controls showInteractive={false} />
           <MiniMap pannable zoomable nodeColor={(node) => area(String(node.data.path)) === "backend" ? "#69b1e6" : area(String(node.data.path)) === "frontend" ? "#9b91da" : "#71b8a9"} maskColor="rgba(242,247,250,.7)" />
         </ReactFlow>}
       <button className="fit-map-button" onClick={() => { void instance.current?.fitView({ padding: .22, duration: 300, maxZoom: 1.1 }); }}><Crosshair size={14} />Fit map</button>
+      <div className="map-pan-controls" role="group" aria-label="Move around the map">
+        <button onClick={() => pan(150, 0)} aria-label="View left" title="View left"><ArrowLeft size={15} /></button>
+        <button onClick={() => pan(0, 150)} aria-label="View above" title="View above"><ArrowUp size={15} /></button>
+        <button onClick={() => pan(0, -150)} aria-label="View below" title="View below"><ArrowDown size={15} /></button>
+        <button onClick={() => pan(-150, 0)} aria-label="View right" title="View right"><ArrowRight size={15} /></button>
+      </div>
       <div className="map-legend"><span><i className="legend-dot backend-dot" />Backend</span><span><i className="legend-dot frontend-dot" />Frontend</span><span><i className="legend-dot shared-dot" />Other</span><span className="legend-arrow"><ArrowRight size={13} />Imports</span></div>
     </div>
     <aside className="map-inspector" aria-label="Graph inspector"><div className="inspector-heading"><span><MousePointer2 size={15} />Inspector</span>{(selected || selectedEdge) && <button className="icon-button" aria-label="Clear selection" onClick={clear}><X size={14} /></button>}</div>
@@ -104,7 +122,7 @@ export default function ArchitectureGraph({ graph, owner, repo }: { graph: Graph
           <div className="inspector-tip"><Search size={14} /><span>Search by any part of a file path.</span></div></div>}
       <div className="inspector-footnote"><Info size={13} /><span>Static connections describe source imports, not guaranteed runtime behavior.</span></div>
     </aside></div>
-    <div className="map-statusbar"><span><span className="live-dot" />{view.matchingFiles} of {graph.files.length} files in view</span><span>Drag to pan · Scroll to zoom · Click to inspect</span></div>
+    <div className="map-statusbar"><span><span className="live-dot" />{view.matchingFiles} of {graph.files.length} files in view</span><span>Drag or scroll to move · + / − or pinch to zoom · Fit map to reset</span></div>
     {(view.hiddenNodes > 0 || view.hiddenEdges > 0) && <p className="canvas-limit" role="status">Canvas limit: {view.hiddenNodes} additional nodes and {view.hiddenEdges} connections are not drawn. Narrow the directory/search filter. The JSON export includes the complete stored graph.</p>}
   </div>;
 }

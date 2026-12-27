@@ -42,10 +42,16 @@ The foundation creates `codeatlas_worker` as NOLOGIN, NOINHERIT, NOBYPASSRLS. Mi
 
 ## Next milestone
 
-Verify Docker isolation, then expand deterministic rules, embedded source viewing and API/database flow inference. Hosted runner connectivity has been verified in development. Keep [worker limitations](docs/analysis-worker.md) visible; static analysis does not establish runtime certainty or prove safety.
+Verify Docker isolation, then expand deterministic rules, embedded source viewing and framework coverage. Hosted runner connectivity has been verified in development. [Analysis v2](docs/analysis-flows.md) adds declared aliases, separate external-import counts, Express/Next app endpoints and Prisma/Mongoose/Supabase flow evidence. Apply migration 004 once, restart the worker and request a new analysis. Keep [worker limitations](docs/analysis-worker.md) visible; static analysis does not establish runtime certainty or prove safety.
+
+The MongoDB correction in v3 also requires migration 005 once after 004, a worker restart and a new scan. It detects cached Mongoose model fallbacks and supported document writes while preserving completed scans.
+
+For the owner's local testing, the optional [local quota setup](docs/local-testing.md) bypasses hourly import budgets for an administrator-enabled test account. Standard production imports retain their quota. Flow, map and finding views include simple explanations and source evidence; findings remain review prompts rather than confirmed vulnerabilities.
+
+The [finding code viewer](docs/code-viewer.md) displays verified source from the scanned commit with highlighted evidence, line numbers, surrounding context and review steps. Open a finding to load it; no new scan or SQL setup is needed.
 
 ## Architecture workspace
 
-Open an analyzed repository from the dashboard. Switch between folder and file dependency maps, filter by path or top-level directory, and select nodes or connections to inspect import evidence. Source links point to the analyzed commit. The Files tab searches the complete loaded inventory and paginates it; Findings currently shows up to 100 stored findings.
+Open an analyzed repository from the dashboard. Switch between folder and file dependency maps, filter by path or top-level directory, and select nodes or connections to inspect import evidence. Drag the canvas or scroll to move; use the direction buttons for precise panning, +/− or pinch to zoom, and Fit map to see the whole graph. Large maps start at a readable zoom with bounded panning. Source links point to the analyzed commit. The Files tab searches the complete loaded inventory and paginates it; Findings currently shows up to 100 stored findings.
 
 The graph API requires an authenticated owner and a completed snapshot. It reads all bounded dependency pages rather than silently truncating at Supabase's response limit. The canvas draws at most 250 nodes and 2,000 grouped connections and shows an explicit limit notice; narrow the filters for large repositories. JSON export contains the complete stored graph, up to the API bounds of 1,000 files and 20,000 import records. Unresolved imports and analysis limitations remain visible. No additional migration or environment setting is needed for this interface.
