@@ -11,7 +11,15 @@ const unwrap = (node) => {
   while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isAwaitExpression(node) || ts.isSatisfiesExpression(node))) node = node.expression;
   return node;
 };
+const awaited = (node) => {
+  while (node && (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node) || ts.isAwaitExpression(node) || ts.isSatisfiesExpression(node))) {
+    if (ts.isAwaitExpression(node)) return true;
+    node = node.expression;
+  }
+  return false;
+};
 const isFunction = (node) => ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node) || ts.isMethodDeclaration(node);
+const enclosingFunction = (node) => { for (let parent = node.parent; parent; parent = parent.parent) if (isFunction(parent)) return parent; };
 const packageMember = (pkg, member) => ({ kind: "package", pkg, member });
 
 // Bind names with the trusted compiler using an in-memory, no-lib/no-resolve host.
@@ -22,15 +30,38 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
   const range = (node, ctx) => ({ ...evidence(node, ctx), end_line: ctx.source.getLineAndCharacterOfPosition(Math.max(node.getStart(ctx.source), node.end - 1)).line + 1 });
   const functionEvidence = (fn) => ({ ...range(fn.node, fn.ctx), name: (name(fn.node.name) ?? name(fn.node.parent?.name) ?? "Inline handler").slice(0, 200) });
   const reassigned = new Set();
+  const assignments = new Map();
   for (const ctx of contexts.values()) {
     const writes = (node) => {
       const target = ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment ? node.left :
         (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) && [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(node.operator) ? node.operand : undefined;
-      if (target && ts.isIdentifier(target)) reassigned.add(checker.getSymbolAtLocation(target));
+      const record = (part, simple = false) => {
+        if (ts.isIdentifier(part)) {
+          const symbol = checker.getSymbolAtLocation(part);
+          reassigned.add(symbol);
+          if (!assignments.has(symbol)) assignments.set(symbol, []);
+          assignments.get(symbol).push({ node, ctx, value: simple ? node.right : undefined, simple });
+        } else if (ts.isArrayLiteralExpression(part)) for (const item of part.elements) record(ts.isSpreadElement(item) ? item.expression : item);
+        else if (ts.isObjectLiteralExpression(part)) for (const item of part.properties) {
+          if (ts.isShorthandPropertyAssignment(item)) record(item.name);
+          else if (ts.isPropertyAssignment(item)) record(item.initializer);
+          else if (ts.isSpreadAssignment(item)) record(item.expression);
+        }
+      };
+      if (target) record(target, ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken);
       ts.forEachChild(node, writes);
     };
     writes(ctx.source);
   }
+  const absent = (input) => {
+    const node = unwrap(input);
+    return !node || node.kind === ts.SyntaxKind.NullKeyword || ts.isIdentifier(node) && node.text === "undefined" && !checker.getSymbolAtLocation(node)?.declarations?.length;
+  };
+  const mergeDocuments = (values) => {
+    const documents = values.filter(value => ["mongoose-document", "mongoose-query"].includes(value?.kind));
+    if (!documents.length || !values.every(value => value?.kind === "absent" || ["mongoose-document", "mongoose-query"].includes(value?.kind) && value.target === documents[0].target)) return null;
+    return { kind: documents.some(value => value.kind === "mongoose-query") ? "mongoose-query" : "mongoose-document", target: documents[0].target };
+  };
   for (const ctx of contexts.values()) for (const statement of ctx.source.statements) {
     if (ts.isExportAssignment(statement)) ctx.exports.set("default", statement.expression);
     if (statement.modifiers?.some((item) => item.kind === ts.SyntaxKind.ExportKeyword)) {
@@ -68,16 +99,28 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
     }
     return resolve(entry, other, seen);
   };
+  const resolvedValues = new WeakMap();
+  let resolutionSteps = 0;
   const resolve = (input, ctx, seen = new Set()) => {
+    if (++resolutionSteps > 1000000) throw new Error("RESULT_LIMIT");
     const node = unwrap(input);
     if (!node || seen.size > 40 || seen.has(node)) return null;
     seen = new Set(seen).add(node);
+    const cached = resolvedValues.get(node);
+    const value = cached ?? resolveNode(node, ctx, seen);
+    // Successful identities are immutable during this analysis. Do not cache
+    // failures, which may be caused by a bounded/cyclic resolution path.
+    if (value) resolvedValues.set(node, value);
+    return awaited(input) && value?.kind === "mongoose-query" ? { kind: "mongoose-document", target: value.target } : value;
+  };
+  const resolveNode = (node, ctx, seen) => {
     if (isFunction(node)) return { kind: "function", node, ctx };
     if (ts.isBinaryExpression(node) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind)) {
       const left = resolve(node.left, ctx, seen), right = resolve(node.right, ctx, seen);
-      // Both branches must identify the same traced model. An arbitrary fallback
-      // or mismatched registry name must not manufacture a database binding.
-      return left?.kind === "db-model" && right?.kind === "db-model" && left.provider === "mongoose" && right.provider === "mongoose" && left.target === right.target ? right : null;
+      // Both alternatives must identify the same model/document; arbitrary
+      // fallbacks must not manufacture a database binding.
+      if (left?.kind === "db-model" && right?.kind === "db-model" && left.provider === "mongoose" && right.provider === "mongoose" && left.target === right.target) return right;
+      return mergeDocuments([absent(node.left) ? { kind: "absent" } : left, absent(node.right) ? { kind: "absent" } : right]);
     }
     if (ts.isObjectLiteralExpression(node)) {
       const members = new Map();
@@ -92,10 +135,26 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
     }
     if (ts.isIdentifier(node)) {
       const symbol = ts.isShorthandPropertyAssignment(node.parent) ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node);
-      if (reassigned.has(symbol)) return null;
       const declarations = symbol?.declarations ?? [];
       if (declarations.length !== 1) return null;
       const declaration = declarations[0];
+      if (reassigned.has(symbol)) {
+        // A local document may be loaded, then replaced by a new document of
+        // the same model. Reject unknown/mixed writes and closure mutations.
+        const owner = enclosingFunction(declaration), updates = assignments.get(symbol) ?? [];
+        if (!ts.isVariableDeclaration(declaration) || !owner || enclosingFunction(node) !== owner || updates.length > 32 ||
+          updates.some(update => !update.simple || update.ctx !== ctx || enclosingFunction(update.node) !== owner)) return null;
+        const values = [{ value: declaration.initializer, node: declaration }, ...updates];
+        let document, preceding = false;
+        for (const update of values) {
+          if (absent(update.value)) continue;
+          const value = resolve(update.value, ctx, seen);
+          if (value?.kind !== "mongoose-document" || document && value.target !== document.target) return null;
+          document = value;
+          if (update.node.pos < node.pos) preceding = true;
+        }
+        return preceding ? document : null;
+      }
       if (ts.isImportClause(declaration)) return imported(literal(declaration.parent.moduleSpecifier), "default", ctx, seen);
       if (ts.isImportSpecifier(declaration)) return imported(literal(declaration.parent.parent.parent.moduleSpecifier), declaration.propertyName?.text ?? declaration.name.text, ctx, seen);
       if (ts.isNamespaceImport(declaration)) return imported(literal(declaration.parent.parent.moduleSpecifier), "*", ctx, seen);
@@ -145,14 +204,24 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
       // known client type. Never execute the factory or substitute arguments.
       if (callee?.kind === "function") {
         const returned = [];
+        let invalidReturn = false;
+        const addReturn = (expression) => {
+          const value = absent(expression) ? { kind: "absent" } : resolve(expression, callee.ctx, seen);
+          if (!value || !["absent", "prisma", "supabase", "mongodb-client", "mongodb-db", "mongoose-document", "mongoose-query"].includes(value.kind)) invalidReturn = true;
+          returned.push(value);
+        };
         const collect = (part) => {
+          if (invalidReturn || returned.length > 40) return;
           if (part !== callee.node && isFunction(part)) return;
-          if (ts.isReturnStatement(part)) returned.push(resolve(part.expression, callee.ctx, seen));
+          if (ts.isReturnStatement(part)) addReturn(part.expression);
           ts.forEachChild(part, collect);
         };
-        if (ts.isArrowFunction(callee.node) && !ts.isBlock(callee.node.body)) returned.push(resolve(callee.node.body, callee.ctx, seen));
+        if (ts.isArrowFunction(callee.node) && !ts.isBlock(callee.node.body)) addReturn(callee.node.body);
         else collect(callee.node);
+        if (invalidReturn || returned.length > 40) return null;
         if (returned.length && returned.every(item => item && ["prisma", "supabase", "mongodb-client", "mongodb-db"].includes(item.kind) && item.kind === returned[0]?.kind)) return returned[0];
+        const document = mergeDocuments(returned);
+        if (document) return callee.node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.AsyncKeyword) ? { ...document, kind: "mongoose-query" } : document;
       }
       if (ts.isPropertyAccessExpression(node.expression)) {
         const base = resolve(node.expression.expression, ctx, seen);
@@ -160,8 +229,17 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
         if (base?.kind === "mongodb-client" && node.expression.name.text === "db") return { kind: "mongodb-db" };
         if (base?.kind === "package" && base.pkg === "mongodb" && base.member === "MongoClient" && node.expression.name.text === "connect") return { kind: "mongodb-client" };
         if (base?.kind === "mongodb-db" && node.expression.name.text === "collection") return { kind: "db-model", provider: "mongodb", target: targetName(literal(args[0])) };
-        if (base?.kind === "db-model" && base.provider === "mongoose" && ["findOne", "findById", "findOneAndUpdate", "findByIdAndUpdate", "create"].includes(node.expression.name.text) && !args.some((arg) => ts.isArrayLiteralExpression(arg))) return { kind: "mongoose-document", target: base.target };
-        if (base?.kind === "mongoose-document" && ["select", "populate", "session", "exec", "orFail", "sort"].includes(node.expression.name.text)) return base;
+        if (base?.kind === "db-model" && base.provider === "mongoose" && ["findOne", "findById", "findOneAndUpdate", "findByIdAndUpdate", "create"].includes(node.expression.name.text) && !args.some((arg) => ts.isArrayLiteralExpression(arg))) {
+          if (node.expression.name.text === "create" && args.length !== 1) return null;
+          const options = args[2];
+          if (node.expression.name.text !== "create" && options && !absent(options)) {
+            if (!ts.isObjectLiteralExpression(options) || options.properties.some(property =>
+              !ts.isPropertyAssignment(property) || ts.isComputedPropertyName(property.name) ||
+              ["lean", "rawResult", "includeResultMetadata"].includes(name(property.name)) && property.initializer.kind !== ts.SyntaxKind.FalseKeyword && !absent(property.initializer))) return null;
+          }
+          return { kind: "mongoose-query", target: base.target };
+        }
+        if (base?.kind === "mongoose-query" && ["select", "populate", "session", "exec", "orFail", "sort"].includes(node.expression.name.text)) return base;
         if (base?.kind === "supabase" && node.expression.name.text === "from") return { kind: "db-query", target: targetName(literal(args[0])) };
         if (base?.kind === "db-query" && ["select", "insert", "update", "delete", "upsert", "eq", "neq", "gt", "gte", "lt", "lte", "like", "ilike", "is", "in", "contains", "containedBy", "overlaps", "match", "not", "or", "filter", "order", "limit", "range", "single", "maybeSingle", "abortSignal", "throwOnError"].includes(node.expression.name.text)) return { ...base, write: base.write || ["insert", "update", "delete", "upsert"].includes(node.expression.name.text) };
         if (base?.kind === "router" && node.expression.name.text === "route") return { kind: "route-builder", router: base, route: routeName(literal(args[0])) };
@@ -191,7 +269,7 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
             if (!path) output.unresolved_routes++;
             else {
               const handlers = (base.kind === "route-builder" ? node.arguments : node.arguments.slice(1)).map((arg) => resolve(arg, ctx)).filter((item) => item?.kind === "function");
-              routes.push({ router: router.id, framework: "express", method: method.toUpperCase(), route: path, ...evidence(node, ctx), handlers });
+              routes.push({ router: router.id, framework: "express", method: method.toUpperCase(), route: path, ...range(node, ctx), handlers });
             }
           } else if (method === "use") {
             const prefix = routeName(literal(node.arguments[0]));
@@ -232,7 +310,7 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
       const route = "/" + segments.filter((segment) => !/^\([^)]*\)$/.test(segment)).join("/");
       for (const [method, entry] of ctx.exports) if (methods.has(method.toLowerCase()) && method === method.toUpperCase() && method !== "ALL") {
         const handler = entry?.reexport ? entry.specifier ? imported(entry.specifier, entry.member, ctx, new Set()) : resolve(entry.node, ctx) : resolve(entry, ctx);
-        if (handler?.kind === "function") routes.push({ framework: "next-app", method, route, ...evidence(handler.node, handler.ctx), handlers: [handler] });
+        if (handler?.kind === "function") routes.push({ framework: "next-app", method, route, ...range(handler.node, handler.ctx), handlers: [handler] });
         else output.unresolved_routes++;
       }
     }
@@ -254,7 +332,7 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
     for (const root of roots.length ? roots : [{ prefix: "", chain: [] }]) {
       const id = `route-${output.routes.length}`;
       const mounted = route.framework === "next-app" || roots.length > 0;
-      output.routes.push({ id, framework: route.framework, method: route.method, route: posix.join(root.prefix || "/", route.route), path: route.path, line: route.line,
+      output.routes.push({ id, framework: route.framework, method: route.method, route: posix.join(root.prefix || "/", route.route), path: route.path, line: route.line, end_line: route.end_line,
         mounted, mount_evidence: root.chain, handler_paths: [...new Set(route.handlers.map((handler) => handler.ctx.source.fileName))].slice(0, 30), handlers: route.handlers.map(functionEvidence).slice(0, 30), confidence: mounted ? "high" : "medium" });
       spans.set(id, { handlers: route.handlers, chain: root.chain });
     }

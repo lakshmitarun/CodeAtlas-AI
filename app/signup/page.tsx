@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Brand } from "@/app/components/brand";
 import { Suspense } from "react";
 import { hasSupabaseConfig } from "@/lib/config";
 import { AuthForm } from "@/app/login/auth-form";
@@ -16,7 +17,7 @@ async function SignupForm({ searchParams }: { searchParams: Promise<{ message?: 
 }
 
 export default function SignupPage({ searchParams }: { searchParams: Promise<{ message?: string }> }) {
-  return <main className="shell narrow"><Link href="/" className="brand">CodeAtlas AI</Link><section className="panel stack">
+  return <main className="shell narrow"><Link href="/" className="brand" aria-label="CodeAtlas AI home"><Brand /></Link><section className="panel stack">
     <h1>Create your account</h1><p>Get started with your engineering workspace.</p>
     <Suspense fallback={<p>Loading account creation…</p>}><SignupForm searchParams={searchParams} /></Suspense>
   </section></main>;

@@ -60,6 +60,17 @@ describe("JSON-LD raw HTML recognition", () => {
   it("detects builtin mutations in other files without executing code", () => {
     expect(warnings(scan(script(), [{path:"patch.ts",content:"JSON.stringify = malicious; throw new Error('never execute')"}]))).toHaveLength(1);
   });
+  it("permits an unrelated constant global cache alias while tracking writes through it", () => {
+    const cache='const globalForMongo=globalThis as unknown as {mongoCache?:unknown}; globalForMongo.mongoCache=client; export {};';
+    expect(warnings(scan(script(),[{path:"db.ts",content:cache}]))).toEqual([]);
+    for(const content of ['const root=globalThis;root.JSON.stringify=custom;', 'const root=globalThis;const alias=root;alias.String.prototype.replace=custom;', 'const root=globalThis;change(root);', 'const root=globalThis;root[key]=custom;', 'let root=globalThis;'])expect(warnings(scan(script(),[{path:"patch.ts",content}]))).toHaveLength(1);
+  });
+  it("does not let unimported test modules invalidate an application script, but checks reachable mutations", () => {
+    const patch={path:"patch.ts",content:'export {}; change(globalThis);'};
+    expect(warnings(scan(script(),[patch]))).toEqual([]);
+    expect(warnings(scan(`import "../patch"; ${script()}`,[patch]))).toHaveLength(1);
+    expect(warnings(scan(`import "../middle"; ${script()}`,[{path:"middle.ts",content:'import "./patch"; export {};'},patch]))).toHaveLength(1);
+  });
   it("retains warnings when the file has parse errors", () => {
     const result = scan(`${script()} const broken = ;`);
     expect(warnings(result)).toHaveLength(1);

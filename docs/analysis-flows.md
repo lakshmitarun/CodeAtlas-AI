@@ -1,5 +1,35 @@
 # API and database flows
 
+## MongoDB validation and document provenance (v8)
+
+After migrations 001–009, apply **only**
+`supabase/migrations/202612270010_mongodb_document_flows.sql`, restart the worker
+(rebuild its parser image in Docker mode), and run updated analysis. Migration
+010 updates the analyzer version while preserving the installed quota logic,
+grants and existing snapshots. The optional development snapshot-cap helper now
+targets v8 and must be applied after 010 if needed; do not reapply it just to
+upgrade the analyzer. No new credentials or environment variables are required.
+
+V8 follows local same-model Mongoose document assignments, document alternatives
+and helper return values. Awaited queries and actual documents are distinguished;
+lean results, metadata result wrappers, arrays, unknown assignments, mixed models
+and closure mutations cannot become document-save evidence. Resolution is bounded
+and successful identities are memoized; expensive inputs fail explicitly at the
+existing resource-limit boundary. This is model provenance, not full control-flow
+or request-data analysis.
+
+The UI displays **API → handler → helper (when present) → database operation**.
+Each file/line reference opens the snapshot-pinned code viewer, with a separate
+GitHub link. Exact call-site steps remain available in an expandable section.
+Import-only candidates remain separate and hidden by default.
+
+Read-only validation against the pinned C4GT repository found 24 additional
+operations (19 controller saves and five maintenance-script saves), plus 20
+additional route connections with none of the prior connections lost. Scripts
+and the unused user service remain unconnected to routes. See the
+[validation record and reproduction steps](mongodb-validation.md). This check
+does not publish or replace hosted analysis results; a new v8 scan is needed.
+
 ## Current update: database traces (v5)
 
 After migrations 001–006, apply `202612260007_database_traces.sql`, restart the

@@ -37,7 +37,7 @@ export const resultSchema = z.object({
 export type AnalysisResult=z.infer<typeof resultSchema>;
 export type SourceFile={path:string;content:string};
 export const claimSchema=z.object({jobId:z.uuid(),snapshotId:z.uuid(),leaseToken:z.uuid(),owner:z.string(),repo:z.string(),githubRepoId:z.coerce.number().int().positive().safe(),
-  commitSha:z.string().regex(/^[a-f0-9]{40}$/),analyzerVersion:z.enum(["js-ts-v1","js-ts-v2","js-ts-v3","js-ts-v4","js-ts-v5","js-ts-v6"]),deadlineAt:z.iso.datetime({offset:true})});
+  commitSha:z.string().regex(/^[a-f0-9]{40}$/),analyzerVersion:z.enum(["js-ts-v1","js-ts-v2","js-ts-v3","js-ts-v4","js-ts-v5","js-ts-v6","js-ts-v7","js-ts-v8"]),deadlineAt:z.iso.datetime({offset:true})});
 export type ClaimedJob=z.infer<typeof claimSchema>;
 export type Limits=ReturnType<typeof parseAnalysisLimits>;
 

@@ -1,0 +1,10 @@
+.codeatlas-logo { display:inline-flex; align-items:center; gap:11px; vertical-align:middle; color:#102a36; }
+.codeatlas-logo-mark { display:block; flex-shrink:0; width:40px; height:40px; }
+.codeatlas-wordmark { display:inline-flex; align-items:center; gap:7px; font-size:23px; font-weight:750; letter-spacing:-.9px; line-height:1; }
+.codeatlas-ai-badge { display:inline-flex; align-items:center; border:1px solid #bddfd6; border-radius:5px; padding:4px 5px; color:#087d71; background:#eaf8f3; font-size:10px; font-weight:700; letter-spacing:1px; }
+.workspace-brand .codeatlas-logo { color:#f4fbfa; gap:9px; }
+.codeatlas-logo.is-compact .codeatlas-logo-mark { width:34px; height:34px; }
+.codeatlas-logo.is-compact .codeatlas-wordmark { font-size:19px; gap:5px; }
+.workspace-brand .codeatlas-ai-badge { background:#153c43; color:#8be9d7; border-color:#2e5c61; font-size:8px; padding:3px 4px; }
+.brand:has(.codeatlas-logo):hover { text-decoration:none; }
+@media(max-width:960px) and (min-width:701px) { .codeatlas-logo.is-compact .codeatlas-logo-mark { width:29px; height:29px; } .codeatlas-logo.is-compact .codeatlas-wordmark { font-size:16px; } .workspace-brand .codeatlas-logo { gap:6px; } }

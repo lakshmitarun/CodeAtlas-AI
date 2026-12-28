@@ -1,4 +1,6 @@
 export const authMessages: Record<string, string> = {
+  "password-updated": "Your password has been changed. Sign in with your new password.",
+  "link-invalid": "This email link is invalid or expired. Request a new password reset, or restart account confirmation. Open the latest email in the browser that requested it.",
   invalid: "Enter a valid email and a password between 12 and 128 characters.",
   mismatch: "Your passwords do not match. Enter the same password in both fields.",
   confirm: "Check your email to confirm your account, then sign in. If already registered, use Sign in.",

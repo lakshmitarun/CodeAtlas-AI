@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { Blocks, Boxes, ChevronRight, FileCode2, FolderGit2, GitBranch, LayoutDashboard, LogOut, Network, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
+import { Boxes, ChevronRight, FileCode2, FolderGit2, GitBranch, House, LayoutDashboard, LogOut, Network, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
+import { Brand } from "./brand";
 import { signOut } from "@/app/login/actions";
 
-export function WorkspaceShell({ children, email, project, active = "repositories" }: {
-  children: React.ReactNode; email?: string; project?: { id: string; owner: string; repo: string }; active?: string;
+export function WorkspaceShell({ children, email, project, active = "repositories", snapshotId }: {
+  children: React.ReactNode; email?: string; project?: { id: string; owner: string; repo: string }; active?: string;snapshotId?:string;
 }) {
   const links = project ? [
     { key: "overview", label: "Overview", icon: LayoutDashboard }, { key: "architecture", label: "Architecture map", icon: Network },
@@ -13,12 +14,12 @@ export function WorkspaceShell({ children, email, project, active = "repositorie
   return <div className="workspace">
     <a className="skip-link" href="#workspace-content">Skip to content</a>
     <aside className="workspace-sidebar">
-      <Link href="/dashboard" className="workspace-brand"><span className="brand-symbol"><Blocks size={23} /></span><span>CodeAtlas<span className="brand-ai">AI</span></span></Link>
+      <div className="workspace-brand"><Brand compact iconHref="/" /></div>
       <div className="workspace-switch"><span className="personal-mark">P</span><div><strong>Personal workspace</strong><span>Your code, connected.</span></div></div>
       <div className="nav-caption">WORKSPACE</div>
-      <nav aria-label="Workspace"><Link className={`sidebar-link ${!project ? "active" : ""}`} href="/dashboard"><FolderGit2 size={18} />Repositories</Link></nav>
+      <nav aria-label="Workspace"><Link className="sidebar-link" href="/"><House size={18} />Home</Link><Link className={`sidebar-link ${!project ? "active" : ""}`} href="/dashboard"><FolderGit2 size={18} />Repositories</Link></nav>
       {!!links.length && <><div className="nav-caption repository-nav-label" title={`${project!.owner}/${project!.repo}`}>{project!.repo}</div><nav aria-label="Repository">{links.map(({ key, label, icon: Icon }) =>
-        <Link key={key} className={`sidebar-link ${active === key ? "active" : ""}`} href={`/projects/${project!.id}?view=${key}`}><Icon size={18} />{label}</Link>)}</nav></>}
+        <Link key={key} className={`sidebar-link ${active === key ? "active" : ""}`} href={`/projects/${project!.id}?view=${key}${snapshotId?`&snapshot=${snapshotId}`:""}`}><Icon size={18} />{label}</Link>)}</nav></>}
       <div className="sidebar-note"><div className="note-orbit"><Boxes size={23} /></div><strong>Understand the bigger picture.</strong><p>Every connection starts with evidence in your code.</p><span><ShieldCheck size={13} /> Read-only analysis</span></div>
       <div className="sidebar-footer"><span className="version-dot" /><span>CodeAtlas AI</span><span className="version-label">v0.1</span></div>
     </aside>

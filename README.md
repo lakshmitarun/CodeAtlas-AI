@@ -19,6 +19,10 @@ Requirements: Node.js 24 and npm. Use a dedicated Supabase project or local Supa
 
 Without Supabase configuration, development shows setup guidance; partial/invalid settings fail startup with variable names only. Production requires both Supabase settings and an explicit HTTPS `APP_URL`; use the exact origin and matching Auth allowlist for that deployment. Never copy the fake CI settings into a real deployment.
 
+Email password recovery is available from **Forgot password?** on sign in. It
+uses the existing callback and Supabase email service; see [recovery setup and
+testing](docs/password-recovery.md). No new SQL or environment keys are required.
+
 Import and the worker work without a GitHub token within GitHub's public request allowance. Optionally set public-read `GITHUB_TOKEN` separately in each process's environment. The worker requires `WORKER_DATABASE_URL` in `.env.worker`; the web app does not. No source is sent to an AI provider. Groq and Redis are not required.
 
 ## Verification

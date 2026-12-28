@@ -87,7 +87,7 @@ describe("confirmation callback", () => {
     auth.exchangeCodeForSession.mockResolvedValue({ error: { message: "invalid code" } });
     for (const suffix of ["", "?code=bad", `?code=${"x".repeat(2049)}`]) {
       const response = await callback(new NextRequest(`https://codeatlas.example/auth/callback${suffix}`));
-      expect(response.headers.get("location")).toBe("https://codeatlas.example/login?message=failed");
+      expect(response.headers.get("location")).toBe("https://codeatlas.example/login?message=link-invalid");
     }
     expect(auth.exchangeCodeForSession).toHaveBeenCalledTimes(1);
   });

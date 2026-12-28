@@ -13,6 +13,7 @@ export function AuthForm({ signup = false }: { signup?: boolean }) {
       {signup && <PasswordField name="confirmPassword" label="Confirm password" autoComplete="new-password" />}
       <SubmitButton signup={signup} />
     </form>
+    {!signup && <Link href="/forgot-password">Forgot password?</Link>}
     {signup ? <p>Already have an account? <Link href="/login">Sign in</Link></p>
       : <Link href="/signup" className="button secondary">Create account</Link>}
   </>;

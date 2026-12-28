@@ -79,7 +79,7 @@ export function analyze(files, excludedEntries = 0) {
   const checker = createInMemoryChecker(sources);
   result.findings.push(...detectSecurityFindings(sources,checker));
   if (result.findings.length > 5000) throw new Error("RESULT_LIMIT");
-  const recognized = jsonLdRecognizer(sources, checker);
+  const recognized = jsonLdRecognizer(sources, checker, result.dependencies);
   for (const { node, source, path } of rawHtml) {
     const line_start = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
     const line_end = source.getLineAndCharacterOfPosition(node.end).line + 1;

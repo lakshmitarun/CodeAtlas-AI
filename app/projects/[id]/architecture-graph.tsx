@@ -1,11 +1,13 @@
 "use client";
 
 import { memo, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { Background, BackgroundVariant, Controls, Handle, MarkerType, MiniMap, Position, ReactFlow,
   type Edge, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import dagre from "@dagrejs/dagre";
 import { ArrowDown, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Box, Crosshair, Download, FileCode2, Folder, FolderTree, Info, Layers3, MousePointer2, Search, X } from "lucide-react";
 import { buildMap, shortName, type GraphData, type MapNode } from "@/lib/graph";
+import { fileHref } from "@/lib/file-explorer";
 import "@xyflow/react/dist/style.css";
 
 type AtlasNode = Node<MapNode & Record<string, unknown>, "atlas">;
@@ -23,7 +25,7 @@ const AtlasFileNode = memo(function AtlasFileNode({ data, selected }: NodeProps<
 });
 const nodeTypes = { atlas: AtlasFileNode };
 
-export default function ArchitectureGraph({ graph, owner, repo }: { graph: GraphData; owner: string; repo: string }) {
+export default function ArchitectureGraph({ graph, owner, repo, projectId }: { graph: GraphData; owner: string; repo: string; projectId:string }) {
   const [mode, setMode] = useState<"folders" | "files">("folders");
   const [search, setSearch] = useState("");
   const [scope, setScope] = useState("all");
@@ -111,7 +113,7 @@ export default function ArchitectureGraph({ graph, owner, repo }: { graph: Graph
         <div className="inspector-stats"><div><strong>{selected.kind === "folder" ? selected.fileIds.length : selected.lines.toLocaleString()}</strong><span>{selected.kind === "folder" ? "files" : "lines"}</span></div><div><strong>{connected.length}</strong><span>import records</span></div></div>
         {selected.kind === "folder" ? <><h4>Files in this directory</h4><div className="inspector-file-list">{selected.fileIds.slice(0, 12).map((id) => <button key={id} onClick={() => chooseFile(id)}><FileCode2 size={13} /><span>{shortName(fileMap.get(id)!.path)}</span><ArrowUpRight size={12} /></button>)}</div>
           {selected.fileIds.length > 12 && <p className="muted">Showing 12 of {selected.fileIds.length} files.</p>}<p className="inspector-hint">{selected.internalImports} imports stay within this directory.</p></>
-          : <><a className="button secondary small-button inspector-source" href={sourceUrl(selected.path)} target="_blank" rel="noopener noreferrer">Open pinned source <ArrowUpRight size={14} /></a>
+          : <><Link className="button secondary small-button inspector-source" href={fileHref(projectId,graph.snapshotId,selected.fileIds[0])}>Read file in explorer <FileCode2 size={14}/></Link><a className="button secondary small-button inspector-source" href={sourceUrl(selected.path)} target="_blank" rel="noopener noreferrer">Open pinned GitHub source <ArrowUpRight size={14} /></a>
             <h4>Connections</h4>{!connected.length ? <p className="muted">No resolved local imports for this file.</p> : connected.slice(0, 14).map((edge) => <div className="inspector-connection" key={edge.id}><span>{edge.source === selected.id ? <ArrowUpRight size={13} /> : <ArrowDownLeft size={13} />}{shortName(fileMap.get(edge.source === selected.id ? edge.target : edge.source)!.path)}</span>
               <a href={sourceUrl(edge.evidencePath, edge.evidenceLine)} target="_blank" rel="noopener noreferrer">{shortName(edge.evidencePath)}:{edge.evidenceLine}</a></div>)}</>}
       </div> : selectedEdge ? <div className="inspector-content"><span className="inspector-node-icon"><Layers3 size={25} /></span><span className="eyebrow">SOURCE EVIDENCE</span><h3>{evidence.length} import{evidence.length === 1 ? "" : "s"}</h3><p className="muted">Each connection comes from a literal import in the pinned snapshot.</p>

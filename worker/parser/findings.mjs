@@ -12,17 +12,33 @@ const member = (node) => ts.isPropertyAccessExpression(node) ? node.name.text : 
 // runtime reachability. No repository source or sanitizer is ever executed.
 export function detectSecurityFindings(sources, checker) {
   const findings = [];
+  const changed = new Set();
+  const changedGlobals = new Set();
   const global = (input, expected) => {
     const node = unwrap(input);
-    if (!node) return false;
-    if (ts.isIdentifier(node)) return node.text === expected && !checker.getSymbolAtLocation(node)?.declarations?.length;
+    if (!node || changedGlobals.has(expected)) return false;
+    if (ts.isIdentifier(node)) {
+      if (node.text !== expected) return false;
+      const symbol = checker.getSymbolAtLocation(node);
+      if (changed.has(symbol)) return false;
+      const declarations = symbol?.declarations ?? [];
+      // The JS binder synthesizes an identifier declaration for an undeclared
+      // root in `document.body.innerHTML = value`. It is not a lexical binding.
+      return declarations.every(declaration => ts.isIdentifier(declaration) && declaration.text === expected &&
+        (ts.isPropertyAccessExpression(declaration.parent) || ts.isElementAccessExpression(declaration.parent)) && declaration.parent.expression === declaration);
+    }
     return (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) && member(node) === expected &&
       ["window", "globalThis", "self"].some(root => global(node.expression, root));
   };
-  const changed = new Set();
   for (const source of sources) {
     const writes = (node) => {
-      if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment && ts.isIdentifier(node.left)) changed.add(checker.getSymbolAtLocation(node.left));
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment) {
+        for (const api of ["eval","Function","setTimeout","setInterval","document"]) if (global(node.left,api)) changedGlobals.add(api);
+        if (ts.isIdentifier(node.left)) {
+          const symbol = checker.getSymbolAtLocation(node.left);
+          if (symbol) changed.add(symbol);
+        }
+      }
       ts.forEachChild(node, writes);
     };
     writes(source);
