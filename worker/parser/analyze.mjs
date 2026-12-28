@@ -5,6 +5,7 @@ import { detectFlows } from "./flows.mjs";
 import { createInMemoryChecker } from "./bindings.mjs";
 import { jsonLdRecognizer } from "./json-ld.mjs";
 import { detectSecurityFindings, supportedChecks } from "./findings.mjs";
+import { htmlSafetyRecognizer } from "./html-safety.mjs";
 
 // Source strings are parsed as data. Never load tsconfig, plugins, repo modules,
 // package scripts, ESLint config, or call the compiler's filesystem resolvers.
@@ -15,7 +16,7 @@ import { detectSecurityFindings, supportedChecks } from "./findings.mjs";
  */
 export function analyze(files, excludedEntries = 0) {
   const result = { files: [], symbols: [], dependencies: [], findings: [], coverage: {
-    eligible_files: files.length, excluded_entries: excludedEntries, unresolved_imports: 0, external_imports: 0, asset_imports: 0, frameworks: [], escaped_json_ld: [], checks: [...supportedChecks],
+    eligible_files: files.length, excluded_entries: excludedEntries, unresolved_imports: 0, external_imports: 0, asset_imports: 0, frameworks: [], escaped_json_ld: [], recognized_html: [], checks: [...supportedChecks], details: {version:1, unresolved_imports:[]},
     limitations: ["Syntax and deterministic pattern checks only; no full type checking or runtime execution.",
       "Relative imports and declared JSONC path aliases are resolved in memory; dynamic configuration and package exports are not executed.",
       "API/database flows cover literal Express/Next app routes and recognized clients. Import reachability is a candidate connection, not a proven call path.",
@@ -47,12 +48,16 @@ export function analyze(files, excludedEntries = 0) {
         remediation: "Review the indicated source location and correct the syntax. No repository code was executed." });
     }
     const addImport = (literal, node) => {
-      if (!literal || !ts.isStringLiteralLike(literal)) { result.coverage.unresolved_imports++; return; }
+      const unresolved = reason => {
+        result.coverage.unresolved_imports++;
+        if(result.coverage.details.unresolved_imports.length<500) result.coverage.details.unresolved_imports.push({path:file.path,line:lineAt(node.getStart(source)),end_line:lineAt(node.end),reason});
+      };
+      if (!literal || !ts.isStringLiteralLike(literal)) { unresolved("dynamic-specifier"); return; }
       const specifier = literal.text;
       const resolved = resolveImport(file.path, specifier);
       if (resolved.kind === "external") { result.coverage.external_imports++; return; }
       if (resolved.kind === "asset") { result.coverage.asset_imports++; return; }
-      if (resolved.kind !== "local") { result.coverage.unresolved_imports++; return; }
+      if (resolved.kind !== "local") { unresolved("local-target-not-found"); return; }
       result.dependencies.push({ source_path: file.path, target_path: resolved.target, kind: "import", confidence: "high", evidence_line: lineAt(node.getStart(source)) });
     };
     for (const statement of source.statements) {
@@ -77,16 +82,22 @@ export function analyze(files, excludedEntries = 0) {
     if (result.symbols.length > 20000 || result.dependencies.length > 20000 || result.findings.length > 5000) throw new Error("RESULT_LIMIT");
   }
   const checker = createInMemoryChecker(sources);
-  result.findings.push(...detectSecurityFindings(sources,checker));
+  const htmlSafety = htmlSafetyRecognizer(sources, checker, result.dependencies, resolveImport);
+  const recordHtml = item => { result.coverage.recognized_html.push(item); if (result.coverage.recognized_html.length > 5000) throw new Error("RESULT_LIMIT"); };
+  result.findings.push(...detectSecurityFindings(sources,checker,htmlSafety,recordHtml,result.dependencies));
   if (result.findings.length > 5000) throw new Error("RESULT_LIMIT");
   const recognized = jsonLdRecognizer(sources, checker, result.dependencies);
   for (const { node, source, path } of rawHtml) {
     const line_start = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
     const line_end = source.getLineAndCharacterOfPosition(node.end).line + 1;
     if (recognized(node)) result.coverage.escaped_json_ld.push({ path, line_start, line_end });
-    else result.findings.push({ path, rule_id: "security/raw-html", severity: "medium", confidence: "high", category: "security", line_start, line_end,
-      message: "Raw HTML rendering can introduce script injection when its input is untrusted. A recognized JSON-LD less-than escaping pattern was not confirmed here.",
-      remediation: "Review the source and input trust. For JSON-LD, serialize with the standard JSON.stringify and escape every less-than character afterward. For rendered HTML, use an appropriate trusted HTML sanitizer." });
+    else {
+      const kind = htmlSafety.jsx(node);
+      if (kind) recordHtml({ path, line_start, line_end, kind });
+      else result.findings.push({ path, rule_id: "security/raw-html", severity: "medium", confidence: "high", category: "security", line_start, line_end,
+        message: "A raw HTML value was found without a recognized inert constant, supported sanitizer call or escaped JSON-LD pattern. Its input trust has not been established.",
+        remediation: "Review the input and rendering context first. Use normal React text rendering for text, an appropriate maintained sanitizer for required HTML, or post-serialization less-than escaping for JSON-LD." });
+    }
     if (result.findings.length > 5000 || result.coverage.escaped_json_ld.length > 5000) throw new Error("RESULT_LIMIT");
   }
   result.coverage.flows = detectFlows(sources, resolveImport, result.dependencies, checker);

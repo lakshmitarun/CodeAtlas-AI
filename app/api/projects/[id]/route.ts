@@ -2,6 +2,11 @@ import { type NextRequest } from "next/server";
 import { z } from "zod";
 import { apiResponse } from "@/lib/api";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { manageProject } from "@/lib/project-management-api";
+
+export async function DELETE(request:NextRequest,{params}:{params:Promise<{id:string}>}) {
+  return manageProject(request,(await params).id,"delete");
+}
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const supabase = await createSupabaseServerClient();

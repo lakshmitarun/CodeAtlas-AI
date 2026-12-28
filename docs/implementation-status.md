@@ -7,13 +7,40 @@ The initial checkout contained a Next.js starter with React, TypeScript, Tailwin
 | PDF area | This foundation increment | Remaining work |
 | --- | --- | --- |
 | Foundation (pp. 5, 7, 11–12) | Signup/login/confirmation/logout verified by owner, server access, config validation, baseline headers, threat model, CI | Production setup and security release checks |
-| Data model (p. 5) | Application RLS, private quotas, owner-bound import/cancel, lease tokens, restricted runner role and transactional result publication | Delete and AI operations; retention job |
-| API/UI (p. 6) | Auth, import, owned jobs/status/cancellation, redesigned workspace, folder/file dependency graph, evidence inspector, API/database flows, verified source windows for findings and a full analyzed-file reader with related findings/import navigation | Project deletion, global findings pagination and AI routes/pages |
+| Data model (p. 5) | Application RLS, private quotas, owner-bound import/cancel/cleanup, lease tokens, restricted runner role and transactional result publication; owner-confirmed cascaded deletion | AI operations and automatic retention job |
+| API/UI (p. 6) | Auth, import, owned jobs/status/cancellation, repository deletion and snapshot history/cleanup, global findings search/filter/pagination, redesigned workspace, folder/file dependency graph, evidence inspector, API/database flows, verified source windows and analyzed-file reader | AI routes/pages |
 | Import (p. 3) | Strict IDs, public metadata, pinned SHA, deduplication, queue/quotas, bounded archive download, filtering and resource caps | Broader unsupported-structure handling and refresh UX |
 | Analysis (p. 4) | Trusted TypeScript AST inventory, symbols, relative/declared-alias edges, separate import coverage counts, initial syntax/security rules, Express/Next app routes, Prisma/Mongoose/Supabase operations and evidence-linked handler/helper flows | Full type/ESLint rules, broader framework/SQL support, runtime/dataflow precision, impact and automated documentation |
 | Worker (p. 8) | Claim/lease/heartbeat, stale-token fencing, retry cap/backoff, cancellation, atomic publication, bounded in-memory source, Docker/process parser modes; owner applied migration 003 and verified a live hosted scan with strict TLS | Docker isolation (Docker absent locally), retention and deployment hardening |
 | AI (p. 9) | No provider requests or AI controls are enabled | Consent, redaction, quotas, retrieval, validated suggestions and citations |
 | Deployment/tests (pp. 10–11) | PostgreSQL-engine RLS/lifecycle tests, hostile archive fixtures, real parser child tests, API/config tests, opt-in real GitHub download/analysis smoke test, CI | Multi-process queue contention on hosted Postgres, Docker execution, full Playwright flows, benchmark and release checks |
+
+## Global findings browsing update
+
+Snapshot-wide findings search and filtering now run in a read-only owner-scoped
+database query, with 50-row pages, exact counts and stable severity/file/rule
+ordering. Shared page links retain filters and pinned source; file links work
+independently of the graph. Migration 015 is applied in the development project;
+existing results work without rescanning or quota changes. Browser verification
+covered search + severity submission, snapshot-pinned URLs, Back/Forward, Reset
+and unapplied drafts. The current portfolio snapshot has zero findings, with
+correct empty counts and disabled page controls; 137- and 5,000-finding fixtures
+verify larger pages in PostgreSQL. 533 tests, lint and production build passed. See
+[pagination behavior and rollout](findings-pagination.md).
+
+## Repository cleanup update
+
+Owner-confirmed project deletion and old-snapshot cleanup are implemented with
+snapshot history, bulk page selection and protected newest-completed results.
+Active snapshots must stop before cleanup; deleting the whole repository fences
+active workers and cascades its CodeAtlas data. Snapshot allowance is recovered
+without changing import budgets or GitHub repositories. Migration 014 is applied
+in the development project. The live portfolio history shows seven snapshots;
+bulk selection includes six older results and excludes the newest completed one.
+Single, bulk and repository confirmation dialogs were verified and cancelled,
+including exact-name enablement and Escape handling; no existing hosted data was
+deleted. 500 tests, lint and production build passed. See
+[behavior and rollout](repository-cleanup.md).
 
 ## JSON-LD accuracy update
 
@@ -23,7 +50,54 @@ The v4 analyzer recognizes the supported JSON-LD serialization and escaping patt
 
 V5 adds native MongoDB driver detection, Supabase SSR factories, single-operation returning writes, and ordered handler/helper/database source ranges. The UI labels the driver, explains each operation, links every trace step to the pinned commit, and keeps import-only candidates separate. Migration 007 and the optional allowlisted five-snapshot testing extension are applied in the development project; other accounts retain the three-snapshot quota. A fresh C4GT scan completed with 91 files, 61 API routes and 319 database operations. The live UI was verified for GET /api/admin/users: getUsers at backend/controllers/adminController.js:20–43 connects to User.find at line 27, with pinned source links. No old snapshots were removed. SQL/Prisma engine identification, injected clients and runtime paths remain outside this increment. See [coverage and rollout](analysis-flows.md).
 
+## Portfolio native MongoDB update
+
+V11 detects cached connection promises, returned database/collection stores and
+call-specific helper arguments. Migration 013 is applied in the development
+project, preserving the local-testing 20-snapshot quota and prior results. The
+portfolio snapshot `35fce745-3717-4ad8-89e6-cbaffb387838` completed with 39 files,
+11 MongoDB operations, six source-connected POST /api/contact operations and zero
+findings. The UI identifies the native driver, shows the consumeContactLimit
+helper chain, and its database source link was verified to open the hash-checked
+lib/contact-store.ts lines 70–75. Five script operations remain separate. The
+maintenance ping command is a coverage gap, not an invented collection operation.
+470 tests, three pinned live regressions, lint and production build passed; the
+updated worker remains running. See [validation record](portfolio-mongodb.md).
+
+## Analysis coverage update
+
+V10 adds a Coverage tab with the complete included-file inventory, source versus
+configuration scope, excluded-file totals, exact unresolved-import locations and
+known database-binding gaps. Unlinked routes and operations remain review leads,
+with explicit uncertainty. Old snapshots explain absent diagnostic metadata;
+bounded samples disclose truncation. Migration 012 is applied in the development
+project, preserving the allowlisted 20-snapshot quota and existing results. A fresh
+C4GT V10 scan was verified at snapshot `e7da971a-845c-468e-9f33-35480c691de6`:
+89 source files, two configuration files, 14 excluded files, 343 database
+operations and 282 distinct operations with source-connected API handlers.
+The portfolio V10 scan also completed (39 files, zero findings), at snapshot
+`7c095c92-b98f-4260-b063-f7d4820ae852`. Its two unresolved imports now link to
+`next-env.d.ts:3` and `:4`; their generated `.next` targets are excluded by the
+archive policy. Clicking the first coverage entry was verified to open the
+hash-checked pinned source with line 3 highlighted.
+See [coverage and rollout](analysis-coverage.md).
+
 ## Findings guidance update
+
+V9 refines safe-pattern recognition: supported inert HTML/constants and bounded
+DOMPurify calls are recorded separately from warnings; unknown input, active
+markup, altered sanitizer configuration/output and unsupported contexts stay
+review candidates. Definite non-code/empty eval and empty Function operands are
+excluded, and unrelated test-module global mocks no longer mask real eval
+findings. Cards put source observations and a confirm-before-editing decision
+before fix instructions. Migration 011 is applied in the development project.
+After the owner authorized a local-testing quota increase, the allowlisted
+snapshot allowance was raised from five to 20 per repository; other accounts
+retain three. A fresh hosted V9 C4GT scan completed and was verified in the app:
+91 files, 204 local import records, 61 API routes, 343 database operations and
+zero findings. Snapshot `ce35bc72-7281-44b8-8f7d-c6cb5ef7b6d2` preserves the pinned
+commit and all older results remain intact. The updated worker is running. See
+[rule scope and rollout](findings.md).
 
 V6/V7 findings guidance adds conditional impact, investigation and verification steps,
 intentional-use context and illustrative examples. Global code-execution checks

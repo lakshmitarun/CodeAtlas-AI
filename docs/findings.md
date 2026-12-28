@@ -1,4 +1,68 @@
-# Findings and fix guidance (v7)
+# Findings and fix guidance (v9)
+
+## Global browsing
+
+The Findings view now searches and filters the complete pinned snapshot, with
+50 findings per page, exact counts, severity/confidence filters and stable sorts.
+Migration 015 enables this for existing results without a new analysis. See
+[pagination behavior and validation](findings-pagination.md).
+
+## Accuracy update
+
+Migration `202612270011_finding_accuracy.sql` follows 010 and requests v9 scans.
+Restart the worker (rebuild the image in Docker mode), then request updated
+analysis. Old snapshots and their findings remain immutable; earlier findings
+can still need rescanning. The migration preserves the installed quota and
+ownership/queue logic. No extra credentials or AI service are required.
+
+The UI now puts the actual source observation and a **Before you change the
+code** decision ahead of conditional impact, investigation, fix examples and
+verification. Intentional-use context is available there, rather than only
+after the fix steps. Syntax diagnostics still require comparison with the
+repository's own compiler. Nothing is automatically edited.
+
+V9 excludes these narrow recognized patterns from the corresponding warnings:
+
+- Fixed text or supported attribute-free tags such as `<p>` and `<strong>` in
+  supported native React HTML containers. Empty content clears are included.
+- The same inert patterns in statically known HTML DOM contexts: document body
+  or documentElement, literal supported `createElement` containers, or simple
+  literal tag/class/ID selectors for those containers. Unknown element contexts,
+  script/style targets and `+=` appends remain review candidates.
+- Direct default imports or CommonJS bindings for external `dompurify` and
+  `isomorphic-dompurify`, including bounded unchanged constant aliases. The call
+  must use the default options or exactly `{USE_PROFILES:{html:true}}`; output
+  must remain unchanged. Configuration/hooks, overwritten methods, detected
+  object escapes, declared local package aliases, arbitrary options, spreads
+  and unsupported wrappers prevent recognition. Relevant local imports are
+  checked; unimported test-module configuration does not invalidate application
+  code. Runtime mutations and external library/version behavior are not proven.
+- `eval` with definite numeric/bigint/boolean/null/undefined/empty-string operands,
+  or no operand, and empty/no-argument Function construction. Non-empty or dynamic
+  code strings still warrant review. Callback timers and shadowed names retain
+  their existing exclusions.
+
+Inert constants and sanitizer observations are recorded as bounded source ranges
+in `coverage.recognized_html`, validated against the analyzed inventory and shown
+under **HTML handling recognized**, separately from potential findings. No input
+values are copied into these observations. Recognized handling is not a statement
+that the whole file or application is safe. Escaped JSON-LD remains separately
+recorded and is not confused with HTML sanitization.
+
+Global API mutation scope is now limited to the current module, known local
+imports and shared scripts; an unrelated test module cannot hide a real eval
+finding in application code. This is binding/pattern analysis, not arbitrary
+taint tracking or proof of runtime behavior. Unsupported safe helpers may still
+need review; a warning alone is not a reason to rewrite working code.
+
+References: [DOMPurify usage and configuration](https://github.com/cure53/DOMPurify)
+and [eval operand behavior](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/eval).
+
+Validation: 444 automated tests passed (five opt-in tests skipped in the full
+suite), and the two pinned public-repository regressions passed separately.
+The portfolio retains its escaped JSON-LD recognition with no raw-HTML warning;
+the C4GT MongoDB route/operation assertions remain intact. Lint and production
+build passed. These checks do not apply migration 011 or replace hosted results.
 
 Findings are investigation prompts. Security rules detect a code pattern, not
 attacker control, runtime execution or a confirmed vulnerability. Parser syntax
@@ -49,6 +113,6 @@ used for unrelated global caches are allowed, while traced builtin writes or
 unknown escapes in relevant code keep the warning. Both upgrades preserve quota
 customizations and completed snapshots.
 
-`supabase/dev/local-snapshot-testing.sql` now targets v7 for fresh development
-setup. Do not apply the v5 form after the upgrade, since it would replace the
+`supabase/dev/local-snapshot-testing.sql` now targets v11 for fresh development
+setup after migration 013. Do not apply an older form after the upgrade, since it would replace the
 versioned importer. Existing completed snapshots stay intact.

@@ -49,7 +49,7 @@ describe("actionable security pattern checks",()=>{
     expect(rules(content)).toEqual([]);
   });
   it('records exact operation lines without copying input literals',()=>{
-    const result=scan('const element=document.querySelector("main");\nelement\n .innerHTML =\n "PRIVATE_MARKER";');
+    const result=scan('const element=document.querySelector("main");\nelement\n .innerHTML =\n "<img onerror=PRIVATE_MARKER>";');
     expect(result.findings[0]).toMatchObject({path:"src/check.ts",line_start:3,line_end:4,confidence:"high",severity:"medium"});
     expect(JSON.stringify(result.findings)).not.toContain("PRIVATE_MARKER");
   });
@@ -65,6 +65,7 @@ describe("actionable security pattern checks",()=>{
     for(const rule of result.coverage.checks!){
       const guide=findingGuide(rule==="syntax/parser"?"syntax/TS1005":rule);
       expect(guide.whyItMatters.length).toBeGreaterThan(30);
+      expect(guide.confirm.length).toBeGreaterThan(30);
       expect(guide.steps.length).toBeGreaterThan(1);
       expect(guide.verify.length).toBeGreaterThan(1);
       expect(guide.reviewContext.length).toBeGreaterThan(30);
@@ -78,6 +79,11 @@ describe("actionable security pattern checks",()=>{
     const result=scan(`export const Page=()=>(${example.code});`,"app/page.tsx");
     expect(result.findings).toEqual([]);
     expect(result.coverage.escaped_json_ld).toHaveLength(1);
+  });
+  it('shows an HTML sanitizer example that the current check recognizes',()=>{
+    const example=findingGuide("security/raw-html").examples!.find(example=>example.title==="Sanitize required HTML")!;
+    const result=scan(example.code,"app/page.tsx");
+    expect(result.findings).toEqual([]);expect(result.coverage.recognized_html).toMatchObject([{kind:"dompurify"}]);
   });
   it('bounds findings instead of publishing silent truncation',()=>{
     expect(()=>scan('eval(input);\n'.repeat(5001))).toThrow("RESULT_LIMIT");

@@ -2,8 +2,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { GraphData, GraphEdge } from "./graph";
 import { flowAnalysisSchema } from "./analysis-flow";
+import { coverageDetailsSchema } from "./analysis-coverage";
 
-export async function loadGraph(supabase: SupabaseClient, snapshot: { id: string; commit_sha: string; analyzer_version: string; coverage?: { flows?: unknown } }): Promise<GraphData> {
+export async function loadGraph(supabase: SupabaseClient, snapshot: { id: string; commit_sha: string; analyzer_version: string; coverage?: { flows?: unknown; details?: unknown; unresolved_imports?: number } }): Promise<GraphData> {
   const [filesResult, firstEdges] = await Promise.all([
     supabase.from("repository_files").select("id, path, language, line_count, size_bytes", { count: "exact" }).eq("snapshot_id", snapshot.id).order("path").range(0, 999),
     supabase.from("dependencies").select("id, source_file_id, target_file_id, kind, confidence, evidence_path, evidence_line", { count: "exact" })
@@ -27,13 +28,17 @@ export async function loadGraph(supabase: SupabaseClient, snapshot: { id: string
     confidence: edge.confidence, evidencePath: edge.evidence_path, evidenceLine: edge.evidence_line }));
   if (edges.some((edge) => !ids.has(edge.source) || !ids.has(edge.target))) throw new Error("GRAPH_UNAVAILABLE");
   const flows = snapshot.coverage?.flows === undefined ? undefined : flowAnalysisSchema.parse(snapshot.coverage.flows);
+  const coverageDetails = snapshot.coverage?.details === undefined ? undefined : coverageDetailsSchema.parse(snapshot.coverage.details);
+  const paths = new Map(files.map((file) => [file.path, file.lineCount]));
+  const invalidLocation = (item: {path:string;line:number;end_line?:number}) => !paths.has(item.path) || item.line>paths.get(item.path)! || item.end_line!==undefined && (item.end_line<item.line || item.end_line>paths.get(item.path)!);
+  if(coverageDetails && (coverageDetails.unresolved_imports.length!==Math.min(500,snapshot.coverage?.unresolved_imports??-1) || coverageDetails.unresolved_imports.some(invalidLocation)))throw new Error("GRAPH_UNAVAILABLE");
   if (flows) {
-    const paths = new Map(files.map((file) => [file.path, file.lineCount]));
     const routes = new Set(flows.routes.map((route) => route.id)), operations = new Set(flows.operations.map((operation) => operation.id));
     if (routes.size !== flows.routes.length || operations.size !== flows.operations.length ||
-      [...flows.routes, ...flows.routes.flatMap((route) => route.mount_evidence), ...flows.routes.flatMap((route) => route.handlers ?? []), ...flows.operations, ...flows.links.flatMap((link) => link.evidence), ...flows.links.flatMap((link) => link.trace ?? [])].some((item) => !paths.has(item.path) || item.line > paths.get(item.path)! || item.end_line !== undefined && (item.end_line < item.line || item.end_line > paths.get(item.path)!)) ||
+      [...flows.routes, ...flows.routes.flatMap((route) => route.mount_evidence), ...flows.routes.flatMap((route) => route.handlers ?? []), ...flows.operations, ...flows.links.flatMap((link) => link.evidence), ...flows.links.flatMap((link) => link.trace ?? []), ...flows.unresolved_database_details??[]].some(invalidLocation) ||
+      flows.unresolved_database_details!==undefined && flows.unresolved_database_details.length!==Math.min(500,flows.unresolved_database_calls) ||
       flows.routes.some((route) => route.handler_paths.some((path) => !paths.has(path))) ||
       flows.links.some((link) => !routes.has(link.route_id) || !operations.has(link.operation_id))) throw new Error("GRAPH_UNAVAILABLE");
   }
-  return { snapshotId: snapshot.id, commitSha: snapshot.commit_sha, analyzerVersion: snapshot.analyzer_version, files, edges, ...(flows ? { flows } : {}) };
+  return { snapshotId: snapshot.id, commitSha: snapshot.commit_sha, analyzerVersion: snapshot.analyzer_version, files, edges, ...(flows ? { flows } : {}), ...(coverageDetails?{coverageDetails}:{}) };
 }

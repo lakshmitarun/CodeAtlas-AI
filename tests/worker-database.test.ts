@@ -15,7 +15,7 @@ beforeAll(async()=>{
     create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
     create function auth.uid() returns uuid language sql stable as $$select (auth.jwt()->>'sub')::uuid$$;
     grant usage on schema public,auth to anon,authenticated;grant execute on function auth.jwt(),auth.uid() to anon,authenticated;`);
-  for(const name of ['202612250001_foundation.sql','202612250002_repository_import.sql','202612250003_analysis_worker.sql','202612260004_analysis_flows.sql','202612260005_mongodb_detection.sql','202612260006_json_ld_accuracy.sql','202612260007_database_traces.sql','202612260008_actionable_findings.sql','202612270009_json_ld_scope.sql','202612270010_mongodb_document_flows.sql'])await db.exec(readFileSync(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8'));
+  for(const name of ['202612250001_foundation.sql','202612250002_repository_import.sql','202612250003_analysis_worker.sql','202612260004_analysis_flows.sql','202612260005_mongodb_detection.sql','202612260006_json_ld_accuracy.sql','202612260007_database_traces.sql','202612260008_actionable_findings.sql','202612270009_json_ld_scope.sql','202612270010_mongodb_document_flows.sql','202612270011_finding_accuracy.sql','202612270012_analysis_coverage.sql','202612270013_mongodb_cached_flows.sql'])await db.exec(readFileSync(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8'));
   await db.exec(readFileSync(new URL('../supabase/dev/local-import-testing.sql',import.meta.url),'utf8'));
   await db.query('insert into auth.users(id) values($1),($2)',[id(1),id(2)]);
 });
@@ -33,32 +33,38 @@ async function claim(){const value=(await db.query<{job:Claim|null}>('select cla
 const result=()=>analyze([{path:'a.ts',content:'import "./b"; eval("example");'},{path:'b.ts',content:'export const b=1;'}]);
 
 describe('leased worker queue and atomic publication',()=>{
-  it('keeps the normal snapshot cap and supports an optional five-snapshot cap only for allowlisted testers',async()=>transaction(async()=>{
+  it('keeps the normal snapshot cap and supports an optional 20-snapshot cap only for allowlisted testers',async()=>transaction(async()=>{
     await seed();const original=(await claim())!;
     await db.query('select publish_analysis_result($1,$2,$3)',[original.jobId,original.leaseToken,JSON.stringify(result())]);
     await db.exec('reset role');
     for(const version of ['js-ts-v2','js-ts-v3'])await db.query("insert into snapshots(project_id,commit_sha,analyzer_version,status) values($1,$2,$3,'succeeded')",[id(11),'a'.repeat(40),version]);
     await db.exec(readFileSync(new URL('../supabase/dev/local-snapshot-testing.sql',import.meta.url),'utf8'));
     const before=(await db.query<{definition:string}>("select pg_get_functiondef('public.import_repository(uuid,bigint,text,text,text,text)'::regprocedure) as definition")).rows[0].definition;
-    await db.exec(before.replaceAll('js-ts-v8','js-ts-v5'));
+    await db.exec(before.replaceAll('js-ts-v11','js-ts-v5'));
     const upgrade=readFileSync(new URL('../supabase/migrations/202612260008_actionable_findings.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
     await db.exec(upgrade);await db.exec(upgrade);
     const scoped=readFileSync(new URL('../supabase/migrations/202612270009_json_ld_scope.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
     await db.exec(scoped);await db.exec(scoped);
     const mongodb=readFileSync(new URL('../supabase/migrations/202612270010_mongodb_document_flows.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
     await db.exec(mongodb);await db.exec(mongodb);
+    const accuracy=readFileSync(new URL('../supabase/migrations/202612270011_finding_accuracy.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
+    await db.exec(accuracy);await db.exec(accuracy);
+    const coverage=readFileSync(new URL('../supabase/migrations/202612270012_analysis_coverage.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
+    await db.exec(coverage);await db.exec(coverage);
+    const nativeMongo=readFileSync(new URL('../supabase/migrations/202612270013_mongodb_cached_flows.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
+    await db.exec(nativeMongo);await db.exec(nativeMongo);
     const after=(await db.query<{definition:string}>("select pg_get_functiondef('public.import_repository(uuid,bigint,text,text,text,text)'::regprocedure) as definition")).rows[0].definition;
-    expect(after).toContain('snapshot_cap');expect(after).toContain('js-ts-v8');expect(after).not.toContain('js-ts-v5');
+    expect(after).toContain('snapshot_cap');expect(after).toContain('js-ts-v11');expect(after).not.toContain('js-ts-v5');
     await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(1)})]);await db.exec('set local role authenticated');
     let ticket=(await db.query<{ticket:string}>('select reserve_repository_import() as ticket')).rows[0].ticket;
     await db.exec('savepoint normal_cap');await expect(db.query("select import_repository($1,1,'octocat','Hello-World','main',$2)",[ticket,'b'.repeat(40)])).rejects.toThrow('SNAPSHOT_LIMIT');await db.exec('rollback to savepoint normal_cap');
     await db.exec('reset role');await db.query('insert into codeatlas_private.local_import_testers(user_id,enabled) values($1,true)',[id(1)]);await db.exec('set local role authenticated');
-    for(const commit of ['b','c']){
-      await db.query("select import_repository($1,1,'octocat','Hello-World','main',$2)",[ticket,commit.repeat(40)]);
+    for(let commit=1;commit<=17;commit++){
+      await db.query("select import_repository($1,1,'octocat','Hello-World','main',$2)",[ticket,commit.toString(16).padStart(40,'0')]);
       await db.exec('reset role');await db.query("update analysis_jobs set status='cancelled' where user_id=$1 and status='queued'",[id(1)]);await db.exec('set local role authenticated');
-      ticket=(await db.query<{ticket:string}>('select reserve_repository_import() as ticket')).rows[0].ticket;
+      ticket=(await db.query<{ticket:string}>('select reserve_repository_import_local() as ticket')).rows[0].ticket;
     }
-    expect((await db.query('select id from snapshots where project_id=$1',[id(11)])).rows).toHaveLength(5);
+    expect((await db.query('select id from snapshots where project_id=$1',[id(11)])).rows).toHaveLength(20);
     await db.exec('savepoint test_cap');await expect(db.query("select import_repository($1,1,'octocat','Hello-World','main',$2)",[ticket,'d'.repeat(40)])).rejects.toThrow('SNAPSHOT_LIMIT');await db.exec('rollback to savepoint test_cap');
   }));
   it('bypasses only hourly quota for allowlisted test users and preserves active-job checks',async()=>transaction(async()=>{
@@ -74,7 +80,7 @@ describe('leased worker queue and atomic publication',()=>{
     await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(1),is_anonymous:true})]);
     await db.exec('savepoint anonymous_user');await expect(db.query('select reserve_repository_import_local()')).rejects.toThrow('UNAUTHENTICATED');await db.exec('rollback to savepoint anonymous_user');
   }));
-  it('preserves old results and queues v8 for the same commit with owner-only flow reads',async()=>transaction(async()=>{
+  it('preserves old results and queues v10 with owner-only source coverage reads',async()=>transaction(async()=>{
     await seed();const original=(await claim())!;
     await db.query('select publish_analysis_result($1,$2,$3)',[original.jobId,original.leaseToken,JSON.stringify(result())]);
     await db.exec('reset role');
@@ -83,17 +89,20 @@ describe('leased worker queue and atomic publication',()=>{
     const ticket=(await db.query<{ticket:string}>('select reserve_repository_import() as ticket')).rows[0].ticket;
     const imported=(await db.query<{value:{snapshotId:string}}> ("select import_repository($1,1,'octocat','Hello-World','main',$2) as value",[ticket,'a'.repeat(40)])).rows[0].value;
     expect(imported.snapshotId).not.toBe(original.snapshotId);
-    await db.exec('set local role codeatlas_worker');const job=(await claim())!;expect(job.analyzerVersion).toBe('js-ts-v8');
-    const analysis=analyze([{path:'api.ts',content:'import express from "express"; import { PrismaClient } from "@prisma/client"; const prisma=new PrismaClient(); const app=express(); app.get("/users", () => prisma.user.findMany()); eval("review");'},
-      {path:'page.tsx',content:String.raw`export const Page=()=> <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(data).replace(/</g, "\\u003c")}} />;`}]);
+    await db.exec('set local role codeatlas_worker');const job=(await claim())!;expect(job.analyzerVersion).toBe('js-ts-v11');
+    const analysis=analyze([{path:'api.ts',content:'import express from "express"; import { PrismaClient } from "@prisma/client"; const prisma=new PrismaClient(); const app=express(); app.get("/users", () => prisma.user.findMany()); eval("review"); import(runtimeModule); prisma.$queryRaw`select private_data`;'},
+      {path:'page.tsx',content:String.raw`export const Page=()=> <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(data).replace(/</g, "\\u003c")}} /><div dangerouslySetInnerHTML={{__html:"<p>Fixed text</p>"}} /></>;`}]);
     await db.query('select publish_analysis_result($1,$2,$3)',[job.jobId,job.leaseToken,JSON.stringify(analysis)]);
-    expect((await db.query<{analyzer_version:string}>('select analyzer_version from findings where snapshot_id=$1',[job.snapshotId])).rows[0].analyzer_version).toBe('js-ts-v8');
+    expect((await db.query<{analyzer_version:string}>('select analyzer_version from findings where snapshot_id=$1',[job.snapshotId])).rows[0].analyzer_version).toBe('js-ts-v11');
     expect((await db.query('select id from snapshots where project_id=$1 and status=\'succeeded\'',[id(11)])).rows).toHaveLength(3);
     await db.exec('set local role authenticated');
-    const saved=(await db.query<{coverage:{flows:{routes:unknown[];links:unknown[]};escaped_json_ld:unknown[]}}>('select coverage from snapshots where id=$1',[job.snapshotId])).rows[0];
+    const saved=(await db.query<{coverage:{details:{unresolved_imports:unknown[]};flows:{routes:unknown[];links:unknown[];unresolved_database_details:unknown[]};escaped_json_ld:unknown[];recognized_html:unknown[]}}>('select coverage from snapshots where id=$1',[job.snapshotId])).rows[0];
     expect(saved.coverage.flows.routes).toMatchObject([{handlers:[{path:'api.ts',line:1,end_line:1}]}]);
     expect(saved.coverage.flows.links).toMatchObject([{trace:[{kind:'handler',path:'api.ts',line:1},{kind:'database',name:'user.findMany',path:'api.ts',line:1}]}]);
     expect(saved.coverage.escaped_json_ld).toMatchObject([{path:'page.tsx',line_start:1,line_end:1}]);
+    expect(saved.coverage.recognized_html).toMatchObject([{path:'page.tsx',line_start:1,line_end:1,kind:'static-html'}]);
+    expect(saved.coverage.details.unresolved_imports).toEqual([{path:'api.ts',line:1,end_line:1,reason:'dynamic-specifier'}]);
+    expect(saved.coverage.flows.unresolved_database_details).toEqual([{path:'api.ts',line:1,end_line:1,provider:'prisma',reason:'raw-query'}]);
     expect((await db.query('select id from findings where snapshot_id=$1',[job.snapshotId])).rows).toHaveLength(1);
     await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(2)})]);
     expect((await db.query('select coverage from snapshots where id=$1',[job.snapshotId])).rows).toHaveLength(0);

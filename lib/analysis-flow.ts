@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { databaseGapSchema } from "./analysis-coverage";
 
 const path = z.string().min(1).max(1024).refine((value) => !/[\\:\x00-\x1f\x7f]/.test(value) && !value.startsWith("/") && value.split("/").every((part) => part && part !== "." && part !== ".."));
 const evidence = z.object({ path, line: z.number().int().positive(), end_line: z.number().int().positive().optional() });
@@ -14,5 +15,6 @@ export const flowAnalysisSchema = z.object({
     trace: z.array(handler.extend({kind: z.enum(["handler", "call", "function", "database"])})).min(2).max(14).optional() })).max(8000),
   unresolved_routes: z.number().int().nonnegative(),
   unresolved_database_calls: z.number().int().nonnegative(),
+  unresolved_database_details: z.array(databaseGapSchema).max(500).optional(),
 });
 export type FlowAnalysis = z.infer<typeof flowAnalysisSchema>;

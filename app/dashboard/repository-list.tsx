@@ -32,6 +32,7 @@ export function RepositoryList({ projects }: { projects: RepositoryCard[] }) {
           {project.status === "queued" && <p className="repo-state-copy">Ready in the queue. The worker will pick this up.</p>}
           {project.status === "failed" && <p className="repo-state-copy error-copy">Scan stopped: {project.errorCode ?? "ANALYSIS_FAILED"}. No partial scan was published.</p>}
           {project.cancelRequested && project.status === "running" && <p className="repo-state-copy">Stopping analysis safely…</p>}
+          <Link className="repo-manage-link" href={`/projects/${project.id}?view=history`}>Manage snapshots and deletion</Link>
           <div className="repo-tile-bottom">{project.status === "succeeded" ? <Link href={`/projects/${project.id}`} className="repo-explore">Explore repository <ArrowUpRight size={16} /></Link>
             : project.jobId && ["queued", "running"].includes(project.status) ? <JobControls jobId={project.jobId} /> : <a className="repo-explore" href="#repository-import">Import again <ArrowUpRight size={16} /></a>}
             <a className="github-source-link" href={`https://github.com/${encodeURIComponent(project.owner)}/${encodeURIComponent(project.repo)}`} target="_blank" rel="noopener noreferrer" aria-label={`Open ${project.repo} on GitHub`} title="Open on GitHub"><GitCommitHorizontal size={17} /></a>

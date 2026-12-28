@@ -16,7 +16,7 @@ export const importMessages: Record<string, string> = {
   IMPORT_RATE_LIMIT: "The import allowance was reached. Try again in an hour.",
   ACTIVE_JOB_EXISTS: "You already have a queued or running analysis. Cancel it before importing another repository.",
   PROJECT_LIMIT: "Your workspace has reached its 20-project limit.",
-  SNAPSHOT_LIMIT: "This project has reached its 3-snapshot limit.",
+  SNAPSHOT_LIMIT: "This project has reached its snapshot allowance.",
   RETRY_LIMIT: "This snapshot has reached its 3-job retry limit.",
   GLOBAL_JOB_LIMIT: "The analysis queue is full. Try again when queued jobs have finished.",
   IMPORT_SETUP_REQUIRED: "Repository import needs a database update. Ask the app owner to apply the repository import migration.",

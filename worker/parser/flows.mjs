@@ -31,6 +31,7 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
   const functionEvidence = (fn) => ({ ...range(fn.node, fn.ctx), name: (name(fn.node.name) ?? name(fn.node.parent?.name) ?? "Inline handler").slice(0, 200) });
   const reassigned = new Set();
   const assignments = new Map();
+  const memberWrites = [];
   for (const ctx of contexts.values()) {
     const writes = (node) => {
       const target = ts.isBinaryExpression(node) && node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && node.operatorToken.kind <= ts.SyntaxKind.LastAssignment ? node.left :
@@ -49,6 +50,8 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
         }
       };
       if (target) record(target, ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken);
+      if(target && (ts.isPropertyAccessExpression(target)||ts.isElementAccessExpression(target))) memberWrites.push({base:target.expression,member:ts.isPropertyAccessExpression(target)?target.name.text:literal(target.argumentExpression)??"*",value:node.right,ctx,simple:ts.isBinaryExpression(node)&&node.operatorToken.kind===ts.SyntaxKind.EqualsToken});
+      if(ts.isDeleteExpression(node)&&(ts.isPropertyAccessExpression(node.expression)||ts.isElementAccessExpression(node.expression)))memberWrites.push({base:node.expression.expression,member:ts.isPropertyAccessExpression(node.expression)?node.expression.name.text:literal(node.expression.argumentExpression)??"*",ctx,simple:false});
       ts.forEachChild(node, writes);
     };
     writes(ctx.source);
@@ -100,21 +103,55 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
     return resolve(entry, other, seen);
   };
   const resolvedValues = new WeakMap();
+  let activeBindings = new Map();
+  const withBindings = (bindings,run) => { const previous=activeBindings;activeBindings=bindings;try{return run();}finally{activeBindings=previous;} };
+  const identityKey = (value,depth=0) => {
+    if(depth>8)throw new Error("RESULT_LIMIT");
+    if(!value)return "unknown";
+    return value.kind==="object"?`${value.ctx.source.fileName}:${value.node.pos}:${[...value.bindings].map(([symbol,item])=>`${symbol.name}:${identityKey(item,depth+1)}`).join("|")}`:`${value.kind}:${value.provider??""}:${value.target??""}`;
+  };
+  const nativeValue = value => value && (["mongodb-client","mongodb-connection","mongodb-db","object"].includes(value.kind)||value.kind==="db-model"&&value.provider==="mongodb");
+  const mergeNative = values => values.length && values.every(value=>nativeValue(value)&&identityKey(value)===identityKey(values[0])) ? values[0] : null;
+  const argumentBindings = (fn,args,ctx) => {
+    const bindings=new Map(activeBindings);
+    for(let index=0;index<fn.node.parameters.length;index++) {
+      const parameter=fn.node.parameters[index];
+      if(!ts.isIdentifier(parameter.name)||parameter.dotDotDotToken)continue;
+      const symbol=checker.getSymbolAtLocation(parameter.name);
+      bindings.set(symbol,args[index]?resolve(args[index],ctx):null);
+    }
+    return bindings;
+  };
+  const memberValue = (object,member,seen) => withBindings(object.bindings,()=>{
+    const values=[];
+    const initial=object.members.get(member);
+    if(initial&&!absent(initial))values.push(resolve(initial,object.ctx,seen));
+    for(const write of memberWrites)if((write.member===member||write.member==="*") && resolve(write.base,write.ctx,seen)?.node===object.node) {
+      if(!write.simple||write.member==="*")return null;
+      if(!absent(write.value))values.push(resolve(write.value,write.ctx,seen));
+    }
+    if(!values.length)return null;
+    return values.length===1?values[0]:mergeNative(values);
+  });
   let resolutionSteps = 0;
   const resolve = (input, ctx, seen = new Set()) => {
     if (++resolutionSteps > 1000000) throw new Error("RESULT_LIMIT");
     const node = unwrap(input);
     if (!node || seen.size > 40 || seen.has(node)) return null;
     seen = new Set(seen).add(node);
-    const cached = resolvedValues.get(node);
+    const cached = activeBindings.size?undefined:resolvedValues.get(node);
     const value = cached ?? resolveNode(node, ctx, seen);
     // Successful identities are immutable during this analysis. Do not cache
     // failures, which may be caused by a bounded/cyclic resolution path.
-    if (value) resolvedValues.set(node, value);
+    if (value&&!activeBindings.size) resolvedValues.set(node, value);
+    if(awaited(input)&&value?.kind==="mongodb-connection")return {kind:"mongodb-client"};
     return awaited(input) && value?.kind === "mongoose-query" ? { kind: "mongoose-document", target: value.target } : value;
   };
   const resolveNode = (node, ctx, seen) => {
     if (isFunction(node)) return { kind: "function", node, ctx };
+    // A cache initialized with ??= has a known local shape. Its later members
+    // still require source assignments from known driver values, never types.
+    if(ts.isBinaryExpression(node)&&node.operatorToken.kind===ts.SyntaxKind.QuestionQuestionEqualsToken&&ts.isObjectLiteralExpression(unwrap(node.right)))return resolve(node.right,ctx,seen);
     if (ts.isBinaryExpression(node) && [ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind)) {
       const left = resolve(node.left, ctx, seen), right = resolve(node.right, ctx, seen);
       // Both alternatives must identify the same model/document; arbitrary
@@ -131,10 +168,11 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
         if (ts.isShorthandPropertyAssignment(property)) members.set(property.name.text, property.name);
         if (ts.isMethodDeclaration(property)) members.set(name(property.name), property);
       }
-      return { kind: "object", members, ctx };
+      return { kind: "object", members, ctx, node, bindings:new Map(activeBindings) };
     }
     if (ts.isIdentifier(node)) {
       const symbol = ts.isShorthandPropertyAssignment(node.parent) ? checker.getShorthandAssignmentValueSymbol(node.parent) : checker.getSymbolAtLocation(node);
+      if(activeBindings.has(symbol))return reassigned.has(symbol)?null:activeBindings.get(symbol);
       const declarations = symbol?.declarations ?? [];
       if (declarations.length !== 1) return null;
       const declaration = declarations[0];
@@ -149,7 +187,7 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
         for (const update of values) {
           if (absent(update.value)) continue;
           const value = resolve(update.value, ctx, seen);
-          if (value?.kind !== "mongoose-document" || document && value.target !== document.target) return null;
+          if (value?.kind !== "mongoose-document" && !nativeValue(value) || document && identityKey(value)!==identityKey(document)) return null;
           document = value;
           if (update.node.pos < node.pos) preceding = true;
         }
@@ -162,7 +200,7 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
       if (ts.isBindingElement(declaration) && ts.isVariableDeclaration(declaration.parent.parent)) {
         const object = resolve(declaration.parent.parent.initializer, ctx, seen);
         if (object?.kind === "package") return packageMember(object.pkg, name(declaration.propertyName ?? declaration.name));
-        if (object?.kind === "object") return resolve(object.members.get(name(declaration.propertyName ?? declaration.name)), object.ctx, seen);
+        if (object?.kind === "object") return memberValue(object,name(declaration.propertyName ?? declaration.name),seen);
         if (object?.kind === "namespace") return resolve(object.ctx.exports.get(name(declaration.propertyName ?? declaration.name)), object.ctx, seen);
       }
       if (isFunction(declaration)) return { kind: "function", node: declaration, ctx };
@@ -175,7 +213,7 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
         return ["default", "*"].includes(base.member) ? packageMember(base.pkg, node.name.text) : null;
       }
       if (base?.kind === "namespace") return resolve(base.ctx.exports.get(node.name.text), base.ctx, seen);
-      if (base?.kind === "object") return resolve(base.members.get(node.name.text), base.ctx, seen);
+      if (base?.kind === "object") return memberValue(base,node.name.text,seen);
       if (base?.kind === "prisma" && targetName(node.name.text) && !node.name.text.startsWith("$")) return { kind: "db-model", provider: "prisma", target: node.name.text };
       return null;
     }
@@ -207,7 +245,7 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
         let invalidReturn = false;
         const addReturn = (expression) => {
           const value = absent(expression) ? { kind: "absent" } : resolve(expression, callee.ctx, seen);
-          if (!value || !["absent", "prisma", "supabase", "mongodb-client", "mongodb-db", "mongoose-document", "mongoose-query"].includes(value.kind)) invalidReturn = true;
+          if (!value || !["absent", "prisma", "supabase", "mongodb-client", "mongodb-connection", "mongodb-db", "mongoose-document", "mongoose-query", "object"].includes(value.kind)) invalidReturn = true;
           returned.push(value);
         };
         const collect = (part) => {
@@ -216,18 +254,29 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
           if (ts.isReturnStatement(part)) addReturn(part.expression);
           ts.forEachChild(part, collect);
         };
-        if (ts.isArrowFunction(callee.node) && !ts.isBlock(callee.node.body)) addReturn(callee.node.body);
-        else collect(callee.node);
+        withBindings(argumentBindings(callee,args,ctx),()=>{
+          if (ts.isArrowFunction(callee.node) && !ts.isBlock(callee.node.body)) addReturn(callee.node.body);
+          else collect(callee.node);
+        });
         if (invalidReturn || returned.length > 40) return null;
-        if (returned.length && returned.every(item => item && ["prisma", "supabase", "mongodb-client", "mongodb-db"].includes(item.kind) && item.kind === returned[0]?.kind)) return returned[0];
+        if (returned.length && returned.every(item => item && ["prisma", "supabase", "mongodb-client", "mongodb-connection", "mongodb-db"].includes(item.kind) && item.kind === returned[0]?.kind)) return returned[0];
+        if(returned.length===1&&returned[0]?.kind==="object")return returned[0];
         const document = mergeDocuments(returned);
         if (document) return callee.node.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.AsyncKeyword) ? { ...document, kind: "mongoose-query" } : document;
       }
       if (ts.isPropertyAccessExpression(node.expression)) {
         const base = resolve(node.expression.expression, ctx, seen);
-        if (base?.kind === "mongodb-client" && node.expression.name.text === "connect") return base;
+        if (base?.kind === "mongodb-client" && node.expression.name.text === "connect") return {kind:"mongodb-connection"};
+        if(base?.kind === "mongodb-connection" && node.expression.name.text === "catch") {
+          const callback=unwrap(args[0]);
+          if(callback&&isFunction(callback)&&ts.isBlock(callback.body)&&ts.isThrowStatement(callback.body.statements.at(-1))) {
+            let returns=false;const inspect=part=>{if(part!==callback&&isFunction(part))return;if(ts.isReturnStatement(part))returns=true;ts.forEachChild(part,inspect);};inspect(callback);
+            if(!returns)return base;
+          }
+          return null;
+        }
         if (base?.kind === "mongodb-client" && node.expression.name.text === "db") return { kind: "mongodb-db" };
-        if (base?.kind === "package" && base.pkg === "mongodb" && base.member === "MongoClient" && node.expression.name.text === "connect") return { kind: "mongodb-client" };
+        if (base?.kind === "package" && base.pkg === "mongodb" && base.member === "MongoClient" && node.expression.name.text === "connect") return { kind: "mongodb-connection" };
         if (base?.kind === "mongodb-db" && node.expression.name.text === "collection") return { kind: "db-model", provider: "mongodb", target: targetName(literal(args[0])) };
         if (base?.kind === "db-model" && base.provider === "mongoose" && ["findOne", "findById", "findOneAndUpdate", "findByIdAndUpdate", "create"].includes(node.expression.name.text) && !args.some((arg) => ts.isArrayLiteralExpression(arg))) {
           if (node.expression.name.text === "create" && args.length !== 1) return null;
@@ -249,12 +298,37 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
     return null;
   };
 
-  const output = { version: 1, routes: [], operations: [], links: [], unresolved_routes: 0, unresolved_database_calls: 0 };
-  const routes = [], mounts = [], routers = new Map(), spans = new Map(), operationNodes = new Map();
+  const output = { version: 1, routes: [], operations: [], links: [], unresolved_routes: 0, unresolved_database_calls: 0, unresolved_database_details: [] };
+  const databaseGap = (node,ctx,provider,reason) => {
+    output.unresolved_database_calls++;
+    if(output.unresolved_database_details.length<500)output.unresolved_database_details.push({...range(node,ctx),provider,reason});
+  };
+  const routes = [], mounts = [], routers = new Map(), spans = new Map(), nodeOperations = new WeakMap();
   const dbMethods = {
     prisma: new Set(["findMany", "findUnique", "findFirst", "findUniqueOrThrow", "findFirstOrThrow", "create", "createMany", "update", "updateMany", "delete", "deleteMany", "upsert", "count", "aggregate", "groupBy"]),
     mongoose: new Set(["find", "findOne", "findById", "create", "insertMany", "updateOne", "updateMany", "replaceOne", "findOneAndReplace", "findOneAndUpdate", "findByIdAndUpdate", "deleteOne", "deleteMany", "findOneAndDelete", "findByIdAndDelete", "countDocuments", "estimatedDocumentCount", "distinct", "exists", "bulkWrite", "aggregate"]),
-    mongodb: new Set(["find", "findOne", "insertOne", "insertMany", "updateOne", "updateMany", "replaceOne", "findOneAndUpdate", "findOneAndReplace", "findOneAndDelete", "deleteOne", "deleteMany", "countDocuments", "estimatedDocumentCount", "distinct", "bulkWrite", "aggregate"]),
+    mongodb: new Set(["find", "findOne", "insertOne", "insertMany", "updateOne", "updateMany", "replaceOne", "findOneAndUpdate", "findOneAndReplace", "findOneAndDelete", "deleteOne", "deleteMany", "countDocuments", "estimatedDocumentCount", "distinct", "bulkWrite", "aggregate", "createIndex", "createIndexes", "indexes", "listIndexes", "dropIndex", "dropIndexes"]),
+  };
+  const operationAt = (node,ctx) => {
+    if(!ts.isCallExpression(node)||!ts.isPropertyAccessExpression(node.expression))return null;
+    const method=node.expression.name.text,base=resolve(node.expression.expression,ctx);
+    let provider,target;
+    if(base?.kind==="db-model"&&dbMethods[base.provider].has(method)){provider=base.provider;target=base.target;}
+    if(base?.kind==="mongoose-document"&&["save","deleteOne","updateOne","replaceOne"].includes(method)){provider="mongoose";target=base.target;}
+    if(base?.kind==="db-query"&&["select","insert","update","delete","upsert"].includes(method)&&!(method==="select"&&base.write)){provider="supabase";target=base.target;}
+    if(!provider||!target)return null;
+    const key=`${provider}:${target}:${method}`;
+    if(nodeOperations.get(node)?.has(key))return nodeOperations.get(node).get(key);
+    let returning=false,current=node;
+    while(current.parent&&ts.isPropertyAccessExpression(current.parent)&&current.parent.expression===current&&current.parent.parent&&ts.isCallExpression(current.parent.parent)){
+      if(current.parent.name.text==="select")returning=true;
+      current=current.parent.parent;
+    }
+    const operation={id:`db-${output.operations.length}`,provider,target,operation:method,confidence:"high",...range(node.expression.name,ctx),end_line:range(node,ctx).end_line,...(provider==="supabase"&&method!=="select"?{returns_rows:returning}:{})};
+    if(!nodeOperations.has(node))nodeOperations.set(node,new Map());
+    nodeOperations.get(node).set(key,operation);output.operations.push(operation);
+    if(output.operations.length>4000)throw new Error("RESULT_LIMIT");
+    return operation;
   };
   for (const ctx of contexts.values()) {
     const visit = (node) => {
@@ -287,19 +361,16 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
         if (base?.kind === "db-model" && dbMethods[base.provider].has(method)) { provider = base.provider; target = base.target; }
         if (base?.kind === "mongoose-document" && ["save", "deleteOne", "updateOne", "replaceOne"].includes(method)) { provider = "mongoose"; target = base.target; }
         if (base?.kind === "db-query" && ["select", "insert", "update", "delete", "upsert"].includes(method) && !(method === "select" && base.write)) { provider = "supabase"; target = base.target; }
-        if (provider && target) {
-          const id = `db-${output.operations.length}`;
-          let returning = false, current = node;
-          while (current.parent && ts.isPropertyAccessExpression(current.parent) && current.parent.expression === current && current.parent.parent && ts.isCallExpression(current.parent.parent)) {
-            if (current.parent.name.text === "select") returning = true;
-            current = current.parent.parent;
-          }
-          output.operations.push({ id, provider, target, operation: method, confidence: "high", ...range(node.expression.name, ctx), end_line: range(node, ctx).end_line,
-            ...(provider === "supabase" && method !== "select" ? { returns_rows: returning } : {}) });
-          operationNodes.set(id, node);
-        }
-        else if (provider || base?.kind === "supabase" && ["rpc", "from"].includes(method) && !targetName(literal(node.arguments[0])) || base?.kind === "mongodb-db" && method === "collection" && !targetName(literal(node.arguments[0]))) output.unresolved_database_calls++;
+        if (provider && target) operationAt(node,ctx);
+        else if(provider) databaseGap(node,ctx,provider,"dynamic-target");
+        else if(base?.kind === "supabase" && method === "rpc") databaseGap(node,ctx,"supabase","unsupported-rpc");
+        else if(base?.kind === "supabase" && method === "from" && !targetName(literal(node.arguments[0]))) databaseGap(node,ctx,"supabase","dynamic-target");
+        else if(base?.kind === "mongodb-db" && method === "collection" && !targetName(literal(node.arguments[0]))) databaseGap(node,ctx,"mongodb","dynamic-target");
+        else if(base?.kind === "mongodb-db" && method !== "collection") databaseGap(node,ctx,"mongodb","unsupported-method");
+        else if(base?.kind === "db-model") databaseGap(node,ctx,base.provider,"unsupported-method");
+        else if(base?.kind === "prisma" && /^\$(queryRaw|executeRaw)(Unsafe)?$/.test(method)) databaseGap(node,ctx,"prisma","raw-query");
       }
+      if(ts.isTaggedTemplateExpression(node) && ts.isPropertyAccessExpression(node.tag) && /^\$(queryRaw|executeRaw)$/.test(node.tag.name.text) && resolve(node.tag.expression,ctx)?.kind === "prisma") databaseGap(node,ctx,"prisma","raw-query");
       ts.forEachChild(node, visit);
     };
     visit(ctx.source);
@@ -344,28 +415,28 @@ export function detectFlows(sources, resolveImport, dependencies, checker = crea
   for (const operation of output.operations) { if (!dbByFile.has(operation.path)) dbByFile.set(operation.path, []); dbByFile.get(operation.path).push(operation); }
   for (const route of output.routes) {
     const { handlers, chain: mountEvidence } = spans.get(route.id), emitted = new Set();
-    const callable = new Map(), calls = handlers.map((handler) => ({ ...handler, chain: [], trace: [{kind:"handler", ...functionEvidence(handler)}] }));
+    const callable = new Set(), matched=new Map(), calls = handlers.map((handler) => ({ ...handler, bindings:new Map(), chain: [], trace: [{kind:"handler", ...functionEvidence(handler)}] }));
     while (calls.length) {
       const handler = calls.shift();
-      if (callable.has(handler.node)) continue;
-      callable.set(handler.node, handler);
+      const contextKey=`${handler.ctx.source.fileName}:${handler.node.pos}:${[...handler.bindings].map(([symbol,value])=>`${symbol.name}:${identityKey(value)}`).join("|")}`;
+      if (callable.has(contextKey)) continue;
+      callable.add(contextKey);
       const visitCalls = (node) => {
         if (node !== handler.node && isFunction(node)) return;
         if (ts.isCallExpression(node)) {
+          const operation=operationAt(node,handler.ctx);
+          if(operation&&!matched.has(operation.id))matched.set(operation.id,handler);
           const called = resolve(node.expression, handler.ctx);
-          if (called?.kind === "function" && handler.chain.length < 6) calls.push({ ...called, chain: [...handler.chain, evidence(node, handler.ctx)], trace: [...handler.trace,
+          if (called?.kind === "function" && handler.chain.length < 6) calls.push({ ...called, bindings:argumentBindings(called,node.arguments,handler.ctx), chain: [...handler.chain, evidence(node, handler.ctx)], trace: [...handler.trace,
             {kind:"call", ...range(node, handler.ctx), name: functionEvidence(called).name}, {kind:"function", ...functionEvidence(called)}] });
         }
         ts.forEachChild(node, visitCalls);
       };
-      visitCalls(handler.node);
+      withBindings(handler.bindings,()=>visitCalls(handler.node));
       if (callable.size > 1000 || calls.length > 20000) throw new Error("RESULT_LIMIT");
     }
     for (const operation of output.operations) {
-      const node = operationNodes.get(operation.id);
-      let parent = node.parent;
-      while (parent && !isFunction(parent)) parent = parent.parent;
-      const called = callable.get(parent);
+      const called = matched.get(operation.id);
       if (!called) continue;
       emitted.add(operation.id);
       output.links.push({ route_id: route.id, operation_id: operation.id, basis: called.chain.length ? "handler-call" : "handler-body", confidence: "high",

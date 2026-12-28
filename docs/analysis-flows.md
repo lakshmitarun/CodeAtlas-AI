@@ -1,5 +1,12 @@
 # API and database flows
 
+## Cached native MongoDB and argument provenance (v11)
+
+The portfolio contact API now has exact native MongoDB evidence through cached
+connections, returned stores and helper arguments. The pinned source audit finds
+11 operations, six connected to POST /api/contact, with scripts kept separate.
+Apply migration 013 after 012 for fresh scans. See [validation and rollout](portfolio-mongodb.md).
+
 ## MongoDB validation and document provenance (v8)
 
 After migrations 001–009, apply **only**
@@ -7,7 +14,7 @@ After migrations 001–009, apply **only**
 (rebuild its parser image in Docker mode), and run updated analysis. Migration
 010 updates the analyzer version while preserving the installed quota logic,
 grants and existing snapshots. The optional development snapshot-cap helper now
-targets v8 and must be applied after 010 if needed; do not reapply it just to
+targets v11 and must be applied after 013 if needed; do not reapply it just to
 upgrade the analyzer. No new credentials or environment variables are required.
 
 V8 follows local same-model Mongoose document assignments, document alternatives
@@ -38,7 +45,7 @@ No extra database credentials or APIs are needed. The importer requests v5;
 old snapshots stay immutable and all existing queue/snapshot limits remain.
 
 The optional `supabase/dev/local-snapshot-testing.sql` is prepared separately,
-and is not applied automatically. It permits five snapshots only for accounts
+and is not applied automatically. It permits 20 snapshots only for accounts
 already enabled by an administrator in `local_import_testers`; all other
 accounts retain three. It requires the existing local-testing setup. This is a
 development-project extension, not a production migration or a browser-enforced

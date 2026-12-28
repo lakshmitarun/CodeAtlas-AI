@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Boxes, ChevronRight, FileCode2, FolderGit2, GitBranch, House, LayoutDashboard, LogOut, Network, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
+import { Boxes, ChevronRight, FileCode2, FolderGit2, GitBranch, History, House, Info, LayoutDashboard, LogOut, Network, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
 import { Brand } from "./brand";
 import { signOut } from "@/app/login/actions";
 
@@ -10,6 +10,8 @@ export function WorkspaceShell({ children, email, project, active = "repositorie
     { key: "overview", label: "Overview", icon: LayoutDashboard }, { key: "architecture", label: "Architecture map", icon: Network },
     { key: "flows", label: "API & database", icon: GitBranch },
     { key: "findings", label: "Code findings", icon: TriangleAlert }, { key: "files", label: "File explorer", icon: FileCode2 },
+    { key: "coverage", label: "Analysis coverage", icon: Info },
+    { key: "history", label: "Manage snapshots", icon: History },
   ] : [];
   return <div className="workspace">
     <a className="skip-link" href="#workspace-content">Skip to content</a>
