@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { LoaderCircle, RefreshCw } from "lucide-react";
 
-export function ReanalyzeButton({ projectId }: { projectId: string }) {
+export function ReanalyzeButton({ projectId, label="Run updated analysis" }: { projectId: string; label?:string }) {
   const [pending, setPending] = useState(false), [message, setMessage] = useState("");
   const router = useRouter();
   async function run() {
@@ -31,5 +31,5 @@ export function ReanalyzeButton({ projectId }: { projectId: string }) {
     } catch { setMessage("The request failed. Please try again."); }
     finally { setPending(false); }
   }
-  return <div className="reanalyze-control"><button className="secondary small-button" onClick={run} disabled={pending}>{pending ? <LoaderCircle size={14} className="spinning" /> : <RefreshCw size={14} />}Run updated analysis</button>{message && <p role="status" className="coverage-inline">{message} <Link href="/dashboard">View analysis status</Link> · <Link href={`/projects/${projectId}?view=history`}>Manage snapshots</Link></p>}</div>;
+  return <div className="reanalyze-control"><button className="secondary small-button" onClick={run} disabled={pending}>{pending ? <LoaderCircle size={14} className="spinning" /> : <RefreshCw size={14} />}{pending?"Queuing…":label}</button>{message && <p role="status" className="coverage-inline">{message} <Link href="/dashboard">View analysis status</Link> · <Link href={`/projects/${projectId}?view=history`}>Manage snapshots</Link></p>}</div>;
 }

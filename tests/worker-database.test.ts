@@ -15,7 +15,7 @@ beforeAll(async()=>{
     create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
     create function auth.uid() returns uuid language sql stable as $$select (auth.jwt()->>'sub')::uuid$$;
     grant usage on schema public,auth to anon,authenticated;grant execute on function auth.jwt(),auth.uid() to anon,authenticated;`);
-  for(const name of ['202612250001_foundation.sql','202612250002_repository_import.sql','202612250003_analysis_worker.sql','202612260004_analysis_flows.sql','202612260005_mongodb_detection.sql','202612260006_json_ld_accuracy.sql','202612260007_database_traces.sql','202612260008_actionable_findings.sql','202612270009_json_ld_scope.sql','202612270010_mongodb_document_flows.sql','202612270011_finding_accuracy.sql','202612270012_analysis_coverage.sql','202612270013_mongodb_cached_flows.sql'])await db.exec(readFileSync(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8'));
+  for(const name of ['202612250001_foundation.sql','202612250002_repository_import.sql','202612250003_analysis_worker.sql','202612260004_analysis_flows.sql','202612260005_mongodb_detection.sql','202612260006_json_ld_accuracy.sql','202612260007_database_traces.sql','202612260008_actionable_findings.sql','202612270009_json_ld_scope.sql','202612270010_mongodb_document_flows.sql','202612270011_finding_accuracy.sql','202612270012_analysis_coverage.sql','202612270013_mongodb_cached_flows.sql','202612280016_node_security_findings.sql','202612280017_mongoose_continuations.sql','202612280018_array_wrapped_flows.sql','202612280019_prisma_flows.sql','202612310020_prisma_database_mounts.sql'])await db.exec(readFileSync(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8'));
   await db.exec(readFileSync(new URL('../supabase/dev/local-import-testing.sql',import.meta.url),'utf8'));
   await db.query('insert into auth.users(id) values($1),($2)',[id(1),id(2)]);
 });
@@ -33,6 +33,25 @@ async function claim(){const value=(await db.query<{job:Claim|null}>('select cla
 const result=()=>analyze([{path:'a.ts',content:'import "./b"; eval("example");'},{path:'b.ts',content:'export const b=1;'}]);
 
 describe('leased worker queue and atomic publication',()=>{
+  it('publishes Prisma transaction helper traces with exact source lines',async()=>transaction(async()=>{
+    await seed();const job=(await claim())!;
+    const analysis=analyze([{path:'app/api/users/route.ts',content:'import {PrismaClient} from "@prisma/client";\nconst prisma=new PrismaClient();\nfunction persist(client){\n return client.user.create({data:{}});\n}\nexport function POST(){\n return prisma.$transaction(tx=>persist(tx));\n}'},
+      {path:'prisma/schema.prisma',content:'datasource db {\nprovider="postgresql"\nurl=env("DATABASE_URL")\n}'}]);
+    await db.query('select publish_analysis_result($1,$2,$3)',[job.jobId,job.leaseToken,JSON.stringify(analysis)]);
+    await db.exec('set local role authenticated');await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(1)})]);
+    const saved=(await db.query<{coverage:typeof analysis.coverage}>('select coverage from snapshots where id=$1',[job.snapshotId])).rows[0].coverage.flows!;
+    expect(saved.operations).toMatchObject([{provider:'prisma',target:'user',operation:'create',line:4,end_line:4}]);
+    expect(saved.operations[0].database).toEqual({engine:'postgresql',basis:'prisma-schema',evidence:[{path:'prisma/schema.prisma',line:2,end_line:2}]});
+    expect((await db.query('select language from repository_files where snapshot_id=$1 and path=$2',[job.snapshotId,'prisma/schema.prisma'])).rows).toEqual([{language:'prisma'}]);
+    expect(saved.links[0].trace).toMatchObject([
+      {kind:'handler',line:6,end_line:8},
+      {kind:'call',name:'Prisma transaction callback',line:7},
+      {kind:'function',name:'Prisma transaction callback',line:7},
+      {kind:'call',name:'persist',line:7},
+      {kind:'function',name:'persist',line:3,end_line:5},
+      {kind:'database',name:'user.create',line:4,end_line:4},
+    ]);
+  }));
   it('keeps the normal snapshot cap and supports an optional 20-snapshot cap only for allowlisted testers',async()=>transaction(async()=>{
     await seed();const original=(await claim())!;
     await db.query('select publish_analysis_result($1,$2,$3)',[original.jobId,original.leaseToken,JSON.stringify(result())]);
@@ -40,7 +59,7 @@ describe('leased worker queue and atomic publication',()=>{
     for(const version of ['js-ts-v2','js-ts-v3'])await db.query("insert into snapshots(project_id,commit_sha,analyzer_version,status) values($1,$2,$3,'succeeded')",[id(11),'a'.repeat(40),version]);
     await db.exec(readFileSync(new URL('../supabase/dev/local-snapshot-testing.sql',import.meta.url),'utf8'));
     const before=(await db.query<{definition:string}>("select pg_get_functiondef('public.import_repository(uuid,bigint,text,text,text,text)'::regprocedure) as definition")).rows[0].definition;
-    await db.exec(before.replaceAll('js-ts-v11','js-ts-v5'));
+    await db.exec(before.replaceAll('js-ts-v16','js-ts-v5'));
     const upgrade=readFileSync(new URL('../supabase/migrations/202612260008_actionable_findings.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
     await db.exec(upgrade);await db.exec(upgrade);
     const scoped=readFileSync(new URL('../supabase/migrations/202612270009_json_ld_scope.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
@@ -53,8 +72,18 @@ describe('leased worker queue and atomic publication',()=>{
     await db.exec(coverage);await db.exec(coverage);
     const nativeMongo=readFileSync(new URL('../supabase/migrations/202612270013_mongodb_cached_flows.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
     await db.exec(nativeMongo);await db.exec(nativeMongo);
+    const nodeSecurity=readFileSync(new URL('../supabase/migrations/202612280016_node_security_findings.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
+    await db.exec(nodeSecurity);await db.exec(nodeSecurity);
+    const continuations=readFileSync(new URL('../supabase/migrations/202612280017_mongoose_continuations.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
+    await db.exec(continuations);await db.exec(continuations);
+    const arrayWrapped=readFileSync(new URL('../supabase/migrations/202612280018_array_wrapped_flows.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
+    await db.exec(arrayWrapped);await db.exec(arrayWrapped);
+    const prisma=readFileSync(new URL('../supabase/migrations/202612280019_prisma_flows.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
+    await db.exec(prisma);await db.exec(prisma);
+    const databaseMounts=readFileSync(new URL('../supabase/migrations/202612310020_prisma_database_mounts.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
+    await db.exec(databaseMounts);await db.exec(databaseMounts);
     const after=(await db.query<{definition:string}>("select pg_get_functiondef('public.import_repository(uuid,bigint,text,text,text,text)'::regprocedure) as definition")).rows[0].definition;
-    expect(after).toContain('snapshot_cap');expect(after).toContain('js-ts-v11');expect(after).not.toContain('js-ts-v5');
+    expect(after).toContain('snapshot_cap');expect(after).toContain('js-ts-v16');expect(after).not.toContain('js-ts-v5');
     await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(1)})]);await db.exec('set local role authenticated');
     let ticket=(await db.query<{ticket:string}>('select reserve_repository_import() as ticket')).rows[0].ticket;
     await db.exec('savepoint normal_cap');await expect(db.query("select import_repository($1,1,'octocat','Hello-World','main',$2)",[ticket,'b'.repeat(40)])).rejects.toThrow('SNAPSHOT_LIMIT');await db.exec('rollback to savepoint normal_cap');
@@ -80,7 +109,7 @@ describe('leased worker queue and atomic publication',()=>{
     await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(1),is_anonymous:true})]);
     await db.exec('savepoint anonymous_user');await expect(db.query('select reserve_repository_import_local()')).rejects.toThrow('UNAUTHENTICATED');await db.exec('rollback to savepoint anonymous_user');
   }));
-  it('preserves old results and queues v10 with owner-only source coverage reads',async()=>transaction(async()=>{
+  it('preserves old results and queues v16 with owner-only source coverage reads',async()=>transaction(async()=>{
     await seed();const original=(await claim())!;
     await db.query('select publish_analysis_result($1,$2,$3)',[original.jobId,original.leaseToken,JSON.stringify(result())]);
     await db.exec('reset role');
@@ -89,11 +118,11 @@ describe('leased worker queue and atomic publication',()=>{
     const ticket=(await db.query<{ticket:string}>('select reserve_repository_import() as ticket')).rows[0].ticket;
     const imported=(await db.query<{value:{snapshotId:string}}> ("select import_repository($1,1,'octocat','Hello-World','main',$2) as value",[ticket,'a'.repeat(40)])).rows[0].value;
     expect(imported.snapshotId).not.toBe(original.snapshotId);
-    await db.exec('set local role codeatlas_worker');const job=(await claim())!;expect(job.analyzerVersion).toBe('js-ts-v11');
+    await db.exec('set local role codeatlas_worker');const job=(await claim())!;expect(job.analyzerVersion).toBe('js-ts-v16');
     const analysis=analyze([{path:'api.ts',content:'import express from "express"; import { PrismaClient } from "@prisma/client"; const prisma=new PrismaClient(); const app=express(); app.get("/users", () => prisma.user.findMany()); eval("review"); import(runtimeModule); prisma.$queryRaw`select private_data`;'},
       {path:'page.tsx',content:String.raw`export const Page=()=> <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(data).replace(/</g, "\\u003c")}} /><div dangerouslySetInnerHTML={{__html:"<p>Fixed text</p>"}} /></>;`}]);
     await db.query('select publish_analysis_result($1,$2,$3)',[job.jobId,job.leaseToken,JSON.stringify(analysis)]);
-    expect((await db.query<{analyzer_version:string}>('select analyzer_version from findings where snapshot_id=$1',[job.snapshotId])).rows[0].analyzer_version).toBe('js-ts-v11');
+    expect((await db.query<{analyzer_version:string}>('select analyzer_version from findings where snapshot_id=$1',[job.snapshotId])).rows[0].analyzer_version).toBe('js-ts-v16');
     expect((await db.query('select id from snapshots where project_id=$1 and status=\'succeeded\'',[id(11)])).rows).toHaveLength(3);
     await db.exec('set local role authenticated');
     const saved=(await db.query<{coverage:{details:{unresolved_imports:unknown[]};flows:{routes:unknown[];links:unknown[];unresolved_database_details:unknown[]};escaped_json_ld:unknown[];recognized_html:unknown[]}}>('select coverage from snapshots where id=$1',[job.snapshotId])).rows[0];

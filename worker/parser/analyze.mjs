@@ -6,6 +6,8 @@ import { createInMemoryChecker } from "./bindings.mjs";
 import { jsonLdRecognizer } from "./json-ld.mjs";
 import { detectSecurityFindings, supportedChecks } from "./findings.mjs";
 import { htmlSafetyRecognizer } from "./html-safety.mjs";
+import { detectNodeSecurityFindings, nodeSecurityChecks } from "./node-security.mjs";
+import { prismaDatabaseResolver } from "./prisma-database.mjs";
 
 // Source strings are parsed as data. Never load tsconfig, plugins, repo modules,
 // package scripts, ESLint config, or call the compiler's filesystem resolvers.
@@ -16,19 +18,23 @@ import { htmlSafetyRecognizer } from "./html-safety.mjs";
  */
 export function analyze(files, excludedEntries = 0) {
   const result = { files: [], symbols: [], dependencies: [], findings: [], coverage: {
-    eligible_files: files.length, excluded_entries: excludedEntries, unresolved_imports: 0, external_imports: 0, asset_imports: 0, frameworks: [], escaped_json_ld: [], recognized_html: [], checks: [...supportedChecks], details: {version:1, unresolved_imports:[]},
+    eligible_files: files.length, excluded_entries: excludedEntries, unresolved_imports: 0, external_imports: 0, asset_imports: 0, frameworks: [], escaped_json_ld: [], recognized_html: [], checks: [...supportedChecks, ...nodeSecurityChecks], details: {version:1, unresolved_imports:[]},
     limitations: ["Syntax and deterministic pattern checks only; no full type checking or runtime execution.",
       "Relative imports and declared JSONC path aliases are resolved in memory; dynamic configuration and package exports are not executed.",
       "API/database flows cover literal Express/Next app routes and recognized clients. Import reachability is a candidate connection, not a proven call path.",
+      "Supported array callbacks and source-defined returned handlers are traced. Opaque wrappers, apply/bind forwarding, arbitrary thenables and Passport strategy dispatch can remain unresolved.",
+      "Prisma engines come from scoped, static schema/config evidence, never environment values. Ambiguous/dynamic config, custom clients, extensions, nested writes and raw SQL remain limits; live databases are not probed. Express mount chains need known routers and literal prefixes.",
+      "Node.js security checks cover recognized builtin imports and narrow shell/TLS client patterns; wrappers, environment-based TLS overrides and uncertain mutations are not fully traced.",
       "Potential security patterns require manual review; a completed scan does not prove code is safe."],
   } };
   const resolveImport = createResolver(files);
   const sources = [];
   const rawHtml = [];
   for (const file of files) {
-    const language = /\.tsx$/.test(file.path) ? "tsx" : /\.jsx$/.test(file.path) ? "jsx" : /\.[cm]?ts$/.test(file.path) ? "typescript" : /\.json$/.test(file.path) ? "json" : "javascript";
+    const language = /\.prisma$/.test(file.path) ? "prisma" : /\.tsx$/.test(file.path) ? "tsx" : /\.jsx$/.test(file.path) ? "jsx" : /\.[cm]?ts$/.test(file.path) ? "typescript" : /\.json$/.test(file.path) ? "json" : "javascript";
     result.files.push({ path: file.path, language, content_hash: createHash("sha256").update(file.content).digest("hex"),
       size_bytes: Buffer.byteLength(file.content), line_count: file.content.split(/\r\n|\r|\n/).length });
+    if(language==="prisma")continue;
     if (language === "json") {
       try {
         const manifest = JSON.parse(file.content);
@@ -82,6 +88,8 @@ export function analyze(files, excludedEntries = 0) {
     if (result.symbols.length > 20000 || result.dependencies.length > 20000 || result.findings.length > 5000) throw new Error("RESULT_LIMIT");
   }
   const checker = createInMemoryChecker(sources);
+  result.findings.push(...detectNodeSecurityFindings(sources, checker, resolveImport, result.dependencies));
+  if (result.findings.length > 5000) throw new Error("RESULT_LIMIT");
   const htmlSafety = htmlSafetyRecognizer(sources, checker, result.dependencies, resolveImport);
   const recordHtml = item => { result.coverage.recognized_html.push(item); if (result.coverage.recognized_html.length > 5000) throw new Error("RESULT_LIMIT"); };
   result.findings.push(...detectSecurityFindings(sources,checker,htmlSafety,recordHtml,result.dependencies));
@@ -100,6 +108,6 @@ export function analyze(files, excludedEntries = 0) {
     }
     if (result.findings.length > 5000 || result.coverage.escaped_json_ld.length > 5000) throw new Error("RESULT_LIMIT");
   }
-  result.coverage.flows = detectFlows(sources, resolveImport, result.dependencies, checker);
+  result.coverage.flows = detectFlows(sources, resolveImport, result.dependencies, checker,prismaDatabaseResolver(files,sources,checker));
   return result;
 }

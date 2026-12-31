@@ -52,6 +52,13 @@ describe('bounded archive filtering',()=>{
     expect(eligiblePath('node_modules/pkg/package.json')).toBe(false);
     expect(eligiblePath('.env.ts')).toBe(false);expect(eligiblePath('src/app.tsx')).toBe(true);
   });
+  it('includes bounded Prisma schemas/configs while excluding other hidden files',async()=>{
+    const input=await archive([{name:'repo/main.ts',content:'export {}'},{name:'repo/prisma/schema.prisma',content:'datasource db {provider="postgresql"}'},
+      {name:'repo/.config/prisma.ts',content:'export default {schema:"../prisma/schema.prisma"}'},{name:'repo/.config/secret.ts',content:'SECRET'},{name:'repo/.env.prisma',content:'SECRET'}]);
+    const result=await readArchive(Readable.from([input]),limits,AbortSignal.timeout(10000));
+    expect(result.files.map(file=>file.path)).toEqual(['main.ts','prisma/schema.prisma','.config/prisma.ts']);expect(result.excludedEntries).toBe(2);
+    await expect(readArchive(Readable.from([input]),{...limits,ANALYSIS_MAX_FILE_BYTES:12},AbortSignal.timeout(10000))).rejects.toThrow('SOURCE_FILE_LIMIT');
+  });
 });
 
 const fixture=[{path:'src/a.ts',content:'import { b } from "./b";\nexport function main() { eval(b); }'},

@@ -6,7 +6,7 @@ import { Background, BackgroundVariant, Controls, Handle, MarkerType, MiniMap, P
   type Edge, type Node, type NodeProps, type ReactFlowInstance } from "@xyflow/react";
 import dagre from "@dagrejs/dagre";
 import { ArrowDown, ArrowDownLeft, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Box, Crosshair, Download, FileCode2, Folder, FolderTree, Info, Layers3, MousePointer2, Search, X } from "lucide-react";
-import { buildMap, shortName, type GraphData, type MapNode } from "@/lib/graph";
+import { buildMap, graphSelectionChange, shortName, type GraphData, type MapNode } from "@/lib/graph";
 import { fileHref } from "@/lib/file-explorer";
 import "@xyflow/react/dist/style.css";
 
@@ -58,10 +58,12 @@ export default function ArchitectureGraph({ graph, owner, repo, projectId }: { g
   };
   const neighbors = new Set(selected ? view.edges.filter((edge) => edge.source === selected.id || edge.target === selected.id).flatMap((edge) => [edge.source, edge.target]) : []);
   const nodes: AtlasNode[] = positioned.map((node) => ({ ...node, selected: node.id === selectedId,
+    ariaRole:"button",ariaLabel:`${node.data.kind==="folder"?"Folder":"File"}: ${node.data.path==="."?"Root files":node.data.path}`,
     style: { opacity: selected && node.id !== selected.id && !neighbors.has(node.id) ? .28 : 1 } }));
   const edges: AtlasEdge[] = view.edges.map((edge) => {
     const highlighted = edge.id === selectedEdgeId || !!selected && (edge.source === selected.id || edge.target === selected.id);
     return { ...edge, type: "default", selected: edge.id === selectedEdgeId, data: { evidenceIds: edge.evidenceIds },
+      ariaRole:"button",ariaLabel:`Import from ${view.nodes.find(node=>node.id===edge.source)?.path??edge.source} to ${view.nodes.find(node=>node.id===edge.target)?.path??edge.target}`,
       label: mode === "folders" && edge.evidenceIds.length > 1 ? String(edge.evidenceIds.length) : undefined,
       markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: highlighted ? "#089b91" : "#9aaebb" },
       style: { stroke: highlighted ? "#089b91" : "#a9b9c4", strokeWidth: highlighted ? 2.2 : 1.3, opacity: selected && !highlighted ? .15 : .85 },
@@ -77,20 +79,23 @@ export default function ArchitectureGraph({ graph, owner, repo, projectId }: { g
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = `codeatlas-${repo}-${graph.commitSha.slice(0, 7)}.json`; anchor.click(); URL.revokeObjectURL(url);
   };
 
-  return <div className="architecture-panel">
+  return <div className="architecture-panel" onKeyDown={event=>{if(event.key===" "&&(event.target as HTMLElement).closest(".react-flow__node,.react-flow__edge"))event.preventDefault();}}>
     <div className="map-toolbar"><div className="segmented-control" aria-label="Map grouping"><button className={mode === "folders" ? "selected" : ""} onClick={() => { setMode("folders"); clear(); }} aria-pressed={mode === "folders"}><FolderTree size={14} />Folders</button>
       <button className={mode === "files" ? "selected" : ""} onClick={() => { setMode("files"); clear(); }} aria-pressed={mode === "files"}><FileCode2 size={14} />Files</button></div>
       <div className="map-toolbar-right"><div className="search-field map-search"><Search size={14} /><input aria-label="Search architecture files" placeholder="Find a file or folder…" value={search} onChange={(event) => { setSearch(event.target.value); clear(); }} />{search && <button className="icon-button" aria-label="Clear graph search" onClick={() => setSearch("")}><X size={13} /></button>}</div>
         <select aria-label="Filter graph by directory" value={scope} onChange={(event) => { setScope(event.target.value); clear(); }}><option value="all">All directories</option>{scopes.map((item) => <option key={item} value={item}>{item === "." ? "Root files" : item}</option>)}</select>
         <button className="icon-button map-export" onClick={exportGraph} aria-label="Export graph as JSON" title="Export graph as JSON"><Download size={16} /></button></div>
     </div>
-    <details className="map-reading-guide"><summary>How to read this architecture map</summary><p>Each box is a folder or file. An arrow means the source file imports code from the file it points to. Click a box to explore its files; click an arrow to see the exact source line.</p><p>Imports explain code structure. They do not prove the order in which features run. Colors follow folder names, rather than verified system roles.</p></details>
+    <details className="map-reading-guide"><summary>How to read this architecture map</summary><p>Each box is a folder or file. An arrow means the source file imports code from the file it points to. Click a box to explore its files; click an arrow to see the exact source line.</p><p>Keyboard: use Tab to reach a node or connection, Enter or Space to inspect it, and Escape to clear selection. Search narrows the map. You can skip the graph to reach its inspector.</p><p>Imports explain code structure. They do not prove the order in which features run. Colors follow folder names, rather than verified system roles.</p></details>
+    <a className="skip-link" href="#architecture-inspector">Skip graph to inspector</a>
     <div className="map-body"><div className="map-canvas">
       <div className="map-caption"><span className="live-dot" />{mode === "folders" ? "FOLDER DEPENDENCIES" : "FILE DEPENDENCIES"}<span>{view.nodes.length} nodes · {view.edges.length} connections</span></div>
       {!view.nodes.length ? <div className="graph-no-results"><Search size={25} /><h3>No matching files</h3><p>Try another search or directory.</p><button className="secondary small-button" onClick={() => { setSearch(""); setScope("all"); }}>Reset filters</button></div> :
         <ReactFlow<AtlasNode, AtlasEdge> key={`${mode}:${scope}:${search}`} nodes={nodes} edges={edges} nodeTypes={nodeTypes}
           onInit={(flow) => { instance.current = flow; }} onNodeClick={(_event, node) => { setSelectedId(node.id); setSelectedEdgeId(null); }}
           onEdgeClick={(_event, edge) => { setSelectedEdgeId(edge.id); setSelectedId(null); }} onPaneClick={clear}
+          onNodesChange={changes=>{const id=graphSelectionChange(selectedId,changes);if(id!==undefined){setSelectedId(id);if(id)setSelectedEdgeId(null);}}}
+          onEdgesChange={changes=>{const id=graphSelectionChange(selectedEdgeId,changes);if(id!==undefined){setSelectedEdgeId(id);if(id)setSelectedId(null);}}}
           nodesDraggable={false} nodesConnectable={false} edgesReconnectable={false} deleteKeyCode={null} fitView fitViewOptions={{ padding: .15, minZoom: .35, maxZoom: 1.05 }}
           panOnDrag panOnScroll zoomOnScroll={false} zoomOnPinch zoomOnDoubleClick={false} preventScrolling
           translateExtent={canvasBounds} minZoom={.05} maxZoom={2} onlyRenderVisibleElements aria-label="Repository architecture graph">
@@ -107,7 +112,7 @@ export default function ArchitectureGraph({ graph, owner, repo, projectId }: { g
       </div>
       <div className="map-legend"><span><i className="legend-dot backend-dot" />Backend</span><span><i className="legend-dot frontend-dot" />Frontend</span><span><i className="legend-dot shared-dot" />Other</span><span className="legend-arrow"><ArrowRight size={13} />Imports</span></div>
     </div>
-    <aside className="map-inspector" aria-label="Graph inspector"><div className="inspector-heading"><span><MousePointer2 size={15} />Inspector</span>{(selected || selectedEdge) && <button className="icon-button" aria-label="Clear selection" onClick={clear}><X size={14} /></button>}</div>
+    <aside id="architecture-inspector" tabIndex={-1} className="map-inspector" aria-label="Graph inspector"><div className="inspector-heading"><span><MousePointer2 size={15} />Inspector</span>{(selected || selectedEdge) && <button className="icon-button" aria-label="Clear selection" onClick={clear}><X size={14} /></button>}</div>
       {selected ? <div className="inspector-content"><span className={`inspector-node-icon area-${area(selected.path)}`}>{selected.kind === "folder" ? <Folder size={25} /> : <FileCode2 size={25} />}</span>
         <span className="eyebrow">{selected.kind === "folder" ? "DIRECTORY" : "SOURCE FILE"}</span><h3>{selected.label}</h3><code className="inspector-path">{selected.path === "." ? "/" : selected.path}</code>
         <div className="inspector-stats"><div><strong>{selected.kind === "folder" ? selected.fileIds.length : selected.lines.toLocaleString()}</strong><span>{selected.kind === "folder" ? "files" : "lines"}</span></div><div><strong>{connected.length}</strong><span>import records</span></div></div>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import {useRouter,useSearchParams} from "next/navigation";
-import {useEffect,useState,type FormEvent} from "react";
+import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Check,LoaderCircle,Search,ShieldCheck} from "lucide-react";
 import {findingQueryParams,findingsHref,parseFindingQuery,snapshotFindingsPageSchema,findingsPageSize,type FindingQuery,type SnapshotFindingsPage} from "@/lib/snapshot-findings";
 import {fileHref} from "@/lib/file-explorer";
@@ -12,7 +12,7 @@ const findingErrors:Record<string,string>={UNAUTHENTICATED:"Your session expired
 
 export function FindingsPagination({projectId,snapshotId,query,total}:{projectId:string;snapshotId:string;query:FindingQuery;total:number}){
   const pages=Math.max(1,Math.ceil(total/findingsPageSize));
-  const control=(label:string,page:number,enabled:boolean)=>enabled?<Link className="secondary small-button" href={findingsHref(projectId,snapshotId,{...query,page})} scroll={false} prefetch={false}>{label}</Link>:<button className="secondary small-button" disabled>{label}</button>;
+  const control=(label:string,page:number,enabled:boolean)=>enabled?<Link className="button secondary small-button" href={findingsHref(projectId,snapshotId,{...query,page})} scroll={false} prefetch={false}>{label}</Link>:<button className="secondary small-button" disabled>{label}</button>;
   return <nav className="findings-pagination" aria-label="Findings pages"><span>Page {query.page} of {pages}</span><div>{control("First",1,query.page>1)}{control("Previous",Math.max(1,query.page-1),query.page>1)}{control("Next",query.page+1,query.page<pages)}{control("Last",pages,total>0&&query.page!==pages)}</div></nav>;
 }
 
@@ -29,6 +29,13 @@ export function FindingsPageContents({data,projectId,query,sourceUrl}:{data:Snap
 function FindingsResults({projectId,snapshotId,commitSha,query,sourceUrl}:{projectId:string;snapshotId:string;commitSha:string;query:FindingQuery;sourceUrl:(path:string,line?:number,end?:number)=>string}){
   const router=useRouter();
   const [data,setData]=useState<SnapshotFindingsPage|null>(null),[error,setError]=useState(""),[retry,setRetry]=useState(0);
+  const results=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(data){
+      results.current?.focus({preventScroll:true});
+      results.current?.scrollIntoView({block:"start",behavior:"instant"});
+    }
+  },[data]);
   const queryString=findingQueryParams(query).toString();
   useEffect(()=>{
     const controller=new AbortController();
@@ -56,7 +63,7 @@ function FindingsResults({projectId,snapshotId,commitSha,query,sourceUrl}:{proje
       <label>Sort by<select name="sort" defaultValue={query.sort}><option value="severity">Severity, highest first</option><option value="file">File and line</option><option value="rule">Rule and file</option></select></label>
       <button type="submit" className="secondary small-button">Apply filters</button><button type="button" className="secondary small-button" onClick={event=>{event.currentTarget.form?.reset();router.push(resetHref,{scroll:false});}}>Reset</button>
     </form><p className="coverage-inline">Search and filters apply to all findings in this pinned snapshot. Results are loaded 50 at a time.</p>
-    {error?<div className="notice" role="alert"><p>{error}</p><button className="secondary small-button" onClick={()=>{setError("");setData(null);setRetry(value=>value+1);}}>Try again</button></div>:data?<FindingsPageContents data={data} projectId={projectId} query={query} sourceUrl={sourceUrl}/>:<div className="graph-loading" role="status"><LoaderCircle className="spinning" size={22}/><p>Loading findings across this snapshot…</p></div>}
+    <div ref={results} tabIndex={-1} role="region" aria-label="Finding results" className="findings-results">{error?<div className="notice" role="alert"><p>{error}</p><button className="secondary small-button" onClick={()=>{setError("");setData(null);setRetry(value=>value+1);}}>Try again</button></div>:data?<FindingsPageContents data={data} projectId={projectId} query={query} sourceUrl={sourceUrl}/>:<div className="graph-loading" role="status"><LoaderCircle className="spinning" size={22}/><p>Loading findings across this snapshot…</p></div>}</div>
   </div>;
 }
 

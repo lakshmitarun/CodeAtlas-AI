@@ -1,7 +1,7 @@
 import type { GraphData, GraphFile } from "./graph";
 import type { FlowAnalysis } from "./analysis-flow";
 import { fileSourceSchema } from "./file-explorer";
-import { databaseAccessLabel } from "./explanations";
+import { databaseAccessGroups } from "./explanations";
 
 export type OverviewEvidence = { path: string; line?: number; end?: number };
 export type ManifestFacts = { path: string; name?: string; description?: string; dependencies: string[]; development: string[] };
@@ -115,7 +115,7 @@ export function buildRepositoryOverview(graph: GraphData, manifests: ManifestFac
     ...manifest.dependencies.filter(name => allowed.has(name)).map(name => ({ name, development: false, path: manifest.path })),
     ...manifest.development.filter(name => allowed.has(name) && !manifest.dependencies.includes(name)).map(name => ({ name, development: true, path: manifest.path })),
   ]).slice(0, 12);
-  const providers = [...new Set(operations.map(operation => operation.provider))];
+  const providers = databaseAccessGroups(operations);
   const groups = new Map<string, { label: string; prefix: string; count: number; evidence: OverviewEvidence }>();
   for (const route of routes.filter(route => route.mounted)) {
     const area = routeArea(route), ref = evidence(route.path, route.line, route.end_line);
@@ -136,7 +136,7 @@ export function buildRepositoryOverview(graph: GraphData, manifests: ManifestFac
     descriptions: trustedManifests.filter(manifest => manifest.description).slice(0, 3),
     frontend: { count: uiFiles.length, hinted: !uiFiles.length && !!frontHints.length, evidence: refs((uiFiles.length ? uiFiles : frontHints).map(file => ({ path: file.path }))), declarations: declarations(frontendPackages) },
     backend: { count: graph.flows ? routes.length : undefined, hinted: !backendRefs.length && !!backendHints.length, evidence: backendRefs.length ? backendRefs : refs(backendHints.map(file => ({ path: file.path }))), declarations: declarations(backendPackages) },
-    database: { count: graph.flows ? operations.length : undefined, providers: providers.map(provider => ({ provider, label: databaseAccessLabel(provider) })), targets: [...targets.values()].sort((a, b) => b.count - a.count || a.target.localeCompare(b.target)).slice(0, 5), declarations: declarations(databasePackages) },
+    database: { count: graph.flows ? operations.length : undefined, providers:providers.map(provider=>({...provider,evidence:provider.evidence.map(ref=>({path:ref.path,line:ref.line,end:ref.end_line}))})), targets: [...targets.values()].sort((a, b) => b.count - a.count || a.target.localeCompare(b.target)).slice(0, 5), declarations: declarations(databasePackages) },
     areas: [...groups.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label)).slice(0, 6),
     flows: representativeFlows(graph.flows),
     hasFlowData: !!graph.flows,

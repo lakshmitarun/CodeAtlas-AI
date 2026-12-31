@@ -11,6 +11,27 @@ export type FindingGuide = {
 };
 
 const guides: Record<string, FindingGuide> = {
+  "security/shell-command": {
+    title:"Review a dynamic shell command",
+    meaning:"A recognized Node.js child-process API sends a nonconstant command or argument to a shell.",
+    confirm:"Trace the highlighted command and its arguments. This check recognizes the API and command shape; it does not establish external input control, execution or a working exploit.",
+    whyItMatters:"If an outside value reaches shell syntax, it may alter the command that runs with the application's privileges.",
+    steps:["Identify who supplies each command fragment, executable and argument, including stored values.","Where behavior allows, use a fixed executable with separate validated arguments and leave shell disabled. Validate allowed actions and paths; argument separation alone does not validate them.","If a shell is required, keep the command structure trusted and review the platform-specific input boundary. Generic quoting is not a universal fix."],
+    verify:["Test ordinary inputs and rejected values through the actual caller.","Confirm that outside values cannot choose the executable, options or shell syntax. Test on the deployment operating system.","Run existing tests/build and rescan the updated commit."],
+    reviewContext:"A dynamic command built entirely from trusted values may be intentional. Recognized constant commands and shell-free spawn/execFile calls are excluded by this narrow check; exclusion does not prove their arguments are safe.",
+    caution:"Potential shell injection needs review; input control and actual execution have not been confirmed.",
+    examples:[{title:"Separate the executable and data arguments",when:"Illustrative only: use a trusted fixed executable, validate the permitted path and review command-specific option handling. This intentionally removes shell features such as pipes and expansion.",code:'import { execFile } from "node:child_process";\nexecFile("/trusted/tool", ["--", validatedPath], { shell: false }, callback);'}],
+  },
+  "security/tls-verification": {
+    title:"Review disabled server certificate verification",
+    meaning:"A recognized Node.js HTTPS/TLS client explicitly passes rejectUnauthorized: false.",
+    confirm:"Check whether this configuration is used in production, isolated tests or development. Inspect the actual server, certificate chain and deployment settings before changing behavior.",
+    whyItMatters:"Disabling normal certificate verification can allow a client to accept an untrusted server certificate, weakening server identity checks.",
+    steps:["Find why verification was disabled and which requests inherit this client or agent.","Keep verification enabled. For a private certificate authority, configure the appropriate trusted CA instead of bypassing verification.","Correct certificate chains, hostnames and deployment trust configuration; verify that callers handle connection failures."],
+    verify:["Connect to the intended server with a valid, trusted certificate and verify success.","Confirm that an untrusted or mismatched certificate is rejected in the actual deployment runtime.","Run existing tests/build and rescan the updated commit."],
+    reviewContext:"An isolated negative test may deliberately disable verification. Confirm that this configuration cannot reach production before deciding whether a change is needed. Custom CA configuration with verification enabled is not flagged.",
+    caution:"The explicit verification bypass was detected; network exposure and exploitability have not been established.",
+  },
   "security/raw-html": {
     title: "Review HTML inserted into the page",
     meaning: "A dangerouslySetInnerHTML value was found without a supported HTML-handling pattern recorded for this scan.",

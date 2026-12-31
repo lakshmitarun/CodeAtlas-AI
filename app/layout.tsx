@@ -6,6 +6,7 @@ import "./explorers.css";
 import "./file-explorer.css";
 import "./brand.css";
 import "./repository-overview.css";
+import "./accessibility.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.APP_URL ?? "http://localhost:3000"),

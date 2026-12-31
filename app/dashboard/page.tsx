@@ -14,14 +14,15 @@ async function Projects() {
     .select("id, owner, repo, created_at, snapshots(id, commit_sha, status, coverage, created_at, analysis_jobs(id, status, progress, error_code, cancel_requested, created_at))")
     .eq("user_id", user.id).order("created_at", { ascending: false }).limit(20);
   const cards: RepositoryCard[] = (projects ?? []).map((project) => {
-    const snapshot = [...project.snapshots].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+    const snapshots=[...project.snapshots].sort((a,b)=>b.created_at.localeCompare(a.created_at));
+    const snapshot = snapshots[0],completed=snapshots.find(snapshot=>snapshot.status==="succeeded");
     const job = snapshot ? [...snapshot.analysis_jobs].sort((a, b) => b.created_at.localeCompare(a.created_at))[0] : undefined;
-    const coverage = snapshot?.coverage as { eligible_files?: number; frameworks?: string[] } | undefined;
+    const coverage = (completed??snapshot)?.coverage as { eligible_files?: number; frameworks?: string[] } | undefined;
     return { id: project.id, owner: project.owner, repo: project.repo, createdAt: project.created_at, status: job?.status ?? snapshot?.status ?? "none",
       commit: snapshot?.commit_sha ?? null, files: coverage?.eligible_files ?? 0, frameworks: coverage?.frameworks ?? [], jobId: job?.id,
-      progress: job?.progress, cancelRequested: job?.cancel_requested, errorCode: job?.error_code };
+      progress: job?.progress, cancelRequested: job?.cancel_requested, errorCode: job?.error_code,latestCompletedSnapshotId:completed?.id };
   });
-  const complete = cards.filter((project) => project.status === "succeeded");
+  const complete = cards.filter((project) => project.status === "succeeded"||project.latestCompletedSnapshotId);
   const active = cards.filter((project) => ["queued", "running"].includes(project.status));
   const stats = [
     { label: "Repositories", value: cards.length, detail: "In your personal workspace", icon: FolderGit2, color: "blue" },

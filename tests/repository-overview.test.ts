@@ -29,7 +29,7 @@ describe("source-backed repository overview", () => {
     expect(overview.descriptions[0]).toMatchObject({ path: "backend/package.json", description: "A learning and task management API." });
     expect(overview.frontend.count).toBe(1); expect(overview.frontend.evidence).toMatchObject([{ path: "frontend/src/App.tsx" }]);
     expect(overview.backend.count).toBe(3);
-    expect(overview.database.providers).toEqual([{ provider: "mongoose", label: "MongoDB (Mongoose)" }]);
+    expect(overview.database.providers).toEqual([{ provider: "mongoose", label: "MongoDB (Mongoose)",evidence:[] }]);
     expect(overview.database.declarations.map(item => item.name)).toContain("mysql2");
     expect(overview.database.providers.map(item => item.label).join(" ")).not.toContain("MySQL");
     expect(overview.frontend.declarations.find(item => item.name === "vite")).toMatchObject({ development: true, path: "frontend/package.json" });

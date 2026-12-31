@@ -15,6 +15,80 @@ The initial checkout contained a Next.js starter with React, TypeScript, Tailwin
 | AI (p. 9) | No provider requests or AI controls are enabled | Consent, redaction, quotas, retrieval, validated suggestions and citations |
 | Deployment/tests (pp. 10–11) | PostgreSQL-engine RLS/lifecycle tests, hostile archive fixtures, real parser child tests, API/config tests, opt-in real GitHub download/analysis smoke test, CI | Multi-process queue contention on hosted Postgres, Docker execution, full Playwright flows, benchmark and release checks |
 
+## Prisma database identification and route mounting update
+
+V16 includes bounded Prisma schema inventory, scoped schema/config selection,
+engine labels with exact configuration links, and fluent Express mount tracing.
+The pinned example now has 46 files, 20 completely mounted API paths and 30
+PostgreSQL-backed Prisma operations; 30 source-connected pairs are preserved.
+Unknown schemas/prefixes retain explicit uncertainty. Migration 020 is applied
+in development, the worker was restarted, and the fresh test snapshot's engine,
+complete paths and hash-verified schema viewer were checked in the browser.
+786 tests, the isolated repository regression, lint, TypeScript and the production
+build passed. Evidence and limits are recorded in
+[scope, evidence and rollout](prisma-database-mounts.md).
+
+## Prisma source accuracy update
+
+V15 recognizes source-initialized global Prisma caches, model aliases, helper
+arguments and interactive transaction callbacks with exact source ranges. The
+pinned 45-file RealWorld Express/Prisma example improves from zero to 30 Prisma
+operations and 30 source-connected pairs across 19 of 20 routes; the welcome
+route has no database call. Returning bulk writes have specific explanations.
+Unknown/shadowed/mutated bindings remain unproven, and Prisma alone does not
+identify the database engine. The owner applied migration 019 in development;
+the worker was restarted and a dashboard-imported Prisma example completed
+with a verified v15 snapshot, 45 files, 20 routes and 30 operations. The test
+import remains in the workspace. 732 tests, the pinned Prisma repository
+regression, lint, TypeScript and the production build passed. See
+[evidence, scope and rollout](prisma-flows.md).
+
+## Array callbacks and wrapped handlers update
+
+V14 follows source-defined returned handlers with captured model/callback
+bindings, and map/forEach/filter callbacks on supported arrays. Exact wrapper,
+helper and database ranges survive publication. The pinned 23-file Natours
+fixture improves from five to 59 source-connected pairs, with 47 routes and 46
+operations; source-defined generic factories remain scoped to their models.
+Existing repository regressions retain their counts. 674 tests, five pinned
+live-source regressions, lint and production build passed. Migration 018 is
+applied in development and the updated worker is running. See
+[scope, evidence and limits](array-wrapped-flows.md).
+
+## Real-repository continuation accuracy update
+
+V13 fixes a confirmed missed query-fulfillment-to-save flow in a pinned historical
+RealWorld Express/Mongoose repository. The nine-file example now has five
+operations / four source-connected pairs, up from four / three, with exact
+handler, callback and operation lines. Callback bindings stay scoped to their
+caller; query identities and promises are distinct. Portfolio and C4GT counts
+remain unchanged. Migration 017 is applied in development, preserves quotas and
+old results, and a fresh v13 portfolio scan completed with 39 files and zero
+findings. 640 tests, four pinned live regressions, lint and production build passed.
+See [evidence, supported shapes and rollout](mongoose-continuations.md).
+
+## Visual request journeys update
+
+API/database connections now have selectable, numbered route/handler/helper/
+database steps with plain explanations and exact pinned source links. Helpers
+pair call sites with definitions; direct calls omit invented helpers. Collapsible
+operation cards, source ranges and database-to-route navigation help users choose
+the right path. Candidates and missing traces remain explicitly separate. Live
+desktop and 320-pixel checks passed, including verified code-viewer navigation.
+611 tests, lint, TypeScript and production build passed. No SQL or rescan is
+required for existing traced snapshots. See [visual flow behavior](visual-flows.md).
+
+## Node.js security findings update
+
+V12 adds binding-aware dynamic shell-command and explicit client certificate
+verification bypass checks, with exact call ranges and specific review/fix/test
+guidance. Safe defaults, recognized constants and unrelated or shadowed APIs have
+paired regressions. Migration 016 is applied in development and preserves quotas
+and old results. A fresh portfolio scan completed with 39 files and zero findings;
+its coverage page lists both new checks and limitations. 597 tests, three pinned
+live regressions, lint, TypeScript and production build passed. See
+[scope and rollout](node-security-findings.md).
+
 ## Global findings browsing update
 
 Snapshot-wide findings search and filtering now run in a read-only owner-scoped

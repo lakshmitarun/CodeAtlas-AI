@@ -6,7 +6,7 @@ import { getGitHubJson, GitHubError } from "./client";
 
 const sourceInput = z.object({ owner: ownerSchema, repo: repoSchema, githubRepoId: z.coerce.number().int().positive().safe(),
   commitSha: z.string().regex(/^[a-f0-9]{40}$/), path: z.string().min(1).max(1024).refine((path) =>
-    !/[\\:\x00-\x1f\x7f]/.test(path) && !path.startsWith("/") && path.split("/").every((part) => part.length > 0 && part !== "." && part !== ".." && !part.startsWith("."))),
+    !/[\\:\x00-\x1f\x7f]/.test(path) && !path.startsWith("/") && path.split("/").every((part,index,parts) => part.length > 0 && part !== "." && part !== ".." && (!part.startsWith(".")||part===".config"&&index===parts.length-2&&/^prisma\.[cm]?[jt]s$/.test(parts[index+1])))),
   contentHash: z.string().regex(/^[a-f0-9]{64}$/), sizeBytes: z.number().int().min(0).max(262144), lineCount: z.number().int().nonnegative() });
 type SourceInput = z.input<typeof sourceInput>;
 export class SourceError extends Error { constructor(public code: string, public status = 502) { super(code); } }
@@ -16,7 +16,7 @@ export async function loadPinnedSource(input: SourceInput, fetcher: typeof fetch
   if (!parsed.success) throw new SourceError("SOURCE_UNAVAILABLE", 404);
   const file = parsed.data;
   // Only inventory-supported text files can be viewed; never environment/hidden files.
-  if (!/\.(?:[cm]?[jt]s|[jt]sx|json)$/.test(file.path)) throw new SourceError("SOURCE_UNAVAILABLE", 404);
+  if (!/\.(?:[cm]?[jt]s|[jt]sx|json|prisma)$/.test(file.path)) throw new SourceError("SOURCE_UNAVAILABLE", 404);
   const signal = AbortSignal.timeout(10000);
   try {
     const root = `/repos/${encodeURIComponent(file.owner)}/${encodeURIComponent(file.repo)}`;

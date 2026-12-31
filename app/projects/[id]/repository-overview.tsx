@@ -66,7 +66,7 @@ export function RepositoryOverviewContent({ graph, projectId, sourceUrl, finding
         </article>
         <article className="repo-layer"><div className="repo-layer-heading"><span><Database size={21} /></span><div><span className="section-kicker">STORED DATA</span><h3>Database access</h3></div></div>
           <p>{database.count ? `${database.count} database operations were recognized in the analyzed source, including any maintenance scripts.` : overview.hasFlowData ? "No supported database operations were detected. Declared libraries, if listed below, do not prove a database call." : "Database operation detection is unavailable in this older snapshot."}</p>
-          <div className="repo-provider-list">{database.providers.map(provider => <span className="subtle-badge" key={provider.provider}>{provider.label}</span>)}</div>
+          <div className="repo-provider-list">{database.providers.map(provider => <div key={provider.label}><span className="subtle-badge">{provider.label}</span>{provider.evidence.map((ref,index)=><div key={index}>Configured in {source(ref)}</div>)}</div>)}</div>
           {database.targets.slice(0, 2).map(item => <div key={`${item.provider}:${item.target}`}>{source(item.evidence)}</div>)}{declarations(database.declarations)}
         </article>
       </div>

@@ -13,6 +13,7 @@ describe("complete findings browsing",()=>{
     const query={search:"src/a.ts %_",severity:"high" as const,confidence:"medium" as const,sort:"rule" as const,page:2};
     const html=renderToStaticMarkup(createElement(FindingsPagination,{projectId:id(2),snapshotId:id(1),query,total:137}));
     expect(html).toContain("Page 2 of 3");expect(html).toContain("snapshot=");expect(html).toContain("severity=high");expect(html).toContain("confidence=medium");expect(html).toContain("sort=rule");expect(html).toContain("page=3");expect(html).toContain("src%2Fa.ts+%25_");
+    expect(html).toContain('class="button secondary small-button"');
     const href=findingsHref(id(2),id(1),query);expect(parseFindingQuery(new URL(href,"http://localhost").searchParams)).toMatchObject({success:true,data:query});
   });
   it("distinguishes no findings, no filter matches and an out-of-range page",()=>{

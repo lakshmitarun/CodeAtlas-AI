@@ -9,6 +9,19 @@ export type MapEdge = { id: string; source: string; target: string; evidenceIds:
 export function folderOf(path: string) { const index = path.lastIndexOf("/"); return index < 0 ? "." : path.slice(0, index); }
 export function shortName(path: string) { return path.split("/").at(-1) ?? path; }
 
+// Dimension/position updates must not change the inspector. Keyboard selection
+// arrives as selection changes rather than the mouse click callbacks.
+export function graphSelectionChange(current:string|null,changes:Iterable<{type:string;id?:string;selected?:boolean}>):string|null|undefined {
+  let selected:string|undefined,cleared=false;
+  for(const change of changes){
+    if(change.type!=="select")continue;
+    if(change.selected&&change.id)selected=change.id;
+    else if(change.id===current&&change.selected===false)cleared=true;
+  }
+  if(selected!==undefined)return selected;
+  if(cleared)return null;
+}
+
 export function buildMap(data: GraphData, options: { mode: "folders" | "files"; search: string; scope: string }) {
   const search = options.search.trim().toLowerCase();
   const files = data.files.filter((file) => (!search || file.path.toLowerCase().includes(search)) &&

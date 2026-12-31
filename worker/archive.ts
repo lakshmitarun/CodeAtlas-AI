@@ -7,8 +7,8 @@ import { safePath, type Limits, type SourceFile } from "./contracts";
 const excluded=new Set(["node_modules","vendor","dist","build","out","coverage",".git",".next",".turbo",".cache","__generated__","generated"]);
 export function eligiblePath(path:string) {
   const parts=path.split("/");
-  if(parts.some((part)=>excluded.has(part.toLowerCase())||part.startsWith("."))) return false;
-  return /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path)&& !/\.min\.[cm]?js$/.test(path) || parts.at(-1)==="package.json" || /^(?:tsconfig|jsconfig)(?:\.[A-Za-z0-9_-]+)?\.json$/.test(parts.at(-1) ?? "");
+  if(parts.some((part,index)=>excluded.has(part.toLowerCase())||part.startsWith(".")&&!(part===".config"&&index===parts.length-2&&/^prisma\.[cm]?[jt]s$/.test(parts[index+1])))) return false;
+  return /\.(?:[cm]?[jt]s|[jt]sx|prisma)$/.test(path)&& !/\.min\.[cm]?js$/.test(path) || parts.at(-1)==="package.json" || /^(?:tsconfig|jsconfig)(?:\.[A-Za-z0-9_-]+)?\.json$/.test(parts.at(-1) ?? "");
 }
 
 export async function readArchive(input:Readable,limits:Limits,signal:AbortSignal) {

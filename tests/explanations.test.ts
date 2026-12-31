@@ -21,4 +21,8 @@ describe("plain-language result explanations", () => {
     expect(guide.caution).toContain("does not prove a vulnerability");
     expect(findingGuide("unknown/rule").caution).toContain("not a confirmed runtime failure");
   });
+  it("explains Prisma returning writes without guessing the engine",()=>{
+    expect(explainDatabaseOperation("prisma","user","createManyAndReturn")).toBe("Creates records using the user model through Prisma and returns the created records.");
+    expect(explainDatabaseOperation("prisma","user","updateManyAndReturn")).toBe("Updates records using the user model through Prisma and returns the updated records.");
+  });
 });

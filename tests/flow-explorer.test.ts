@@ -19,11 +19,11 @@ describe("readable API to database presentation", () => {
     expect(html).toContain("Function definition");
     expect(html).toContain("service.ts#L3-L5");
     expect(html).toContain("service.ts#L4");
-    expect(html).toContain("1 database calls connected in source");
+    expect(html).toContain("1 database call connected in source");
     expect(html).not.toContain("users.deleteMany");
     expect(html).toContain("Branches may prevent");
     expect(html).toContain("API to database connection");
-    expect(html).toContain("API → handler → database");
+    expect(html).toContain("API → handler → helper → database");
     expect(html).toContain("Helper function");
   });
   it("opens exact source ranges in the snapshot-pinned file viewer and keeps a GitHub alternative", () => {

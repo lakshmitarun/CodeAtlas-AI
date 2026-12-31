@@ -1,0 +1,89 @@
+/* Keyboard focus must survive the compact workspace's input outline reset. */
+.workspace :is(a, button, input, select, summary, [tabindex]):focus-visible {
+  outline: 3px solid #a9630c;
+  outline-offset: 3px;
+}
+.workspace :is(.source-code-viewport, .react-flow__node, .react-flow__edge):focus-visible {
+  outline-offset: -3px;
+}
+.workspace :is(.finding-row, .flow-card, .flow-operation-card, .repo-sample-flow) > summary:focus-visible {
+  outline-offset: -3px;
+}
+.workspace-content:focus { outline: none; }
+.skip-link { max-width: calc(100vw - 40px); }
+
+@media (max-width: 700px) {
+  .workspace-sidebar nav[aria-label="Repository"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+    overflow: visible;
+  }
+  .workspace-sidebar nav[aria-label="Repository"] > a {
+    white-space: normal;
+    min-width: 0;
+  }
+  .workspace .sidebar-link { min-height: 44px; font-size: 12px; }
+  .workspace .project-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    overflow: visible;
+    gap: 4px;
+  }
+  .workspace .project-tabs > a {
+    min-width: 0;
+    min-height: 44px;
+    justify-content: center;
+    white-space: normal;
+    font-size: 11px;
+    padding: 8px 2px;
+  }
+  .workspace .project-tabs .tabs-evidence { display: none; }
+  .workspace :is(button, .button) { min-height: 44px; min-width: 44px; font-size: 12px; }
+  .workspace .icon-button { width: 44px; height: 44px; }
+  .workspace .project-heading > .button { font-size: 12px; padding: 10px; }
+  .workspace .project-heading > div, .workspace .breadcrumbs { min-width: 0; }
+  .workspace .breadcrumbs { flex: 1; }
+  .workspace .breadcrumbs > span { min-width: 0; }
+  .workspace .topbar-account { flex-shrink: 0; }
+  .workspace .page-heading { flex-wrap: wrap; }
+  .workspace .page-heading > .button { font-size: 12px; margin-top: 0; }
+  .workspace .import-input-row { flex-direction: column; gap: 10px; }
+  .workspace .import-input-row > button { width: 100%; font-size: 13px; }
+  .workspace input:not([type="checkbox"]):not([type="radio"]),
+  .workspace .search-field input, .workspace .import-input input,
+  .workspace select, .workspace .list-filters select, .workspace .table-toolbar select {
+    min-height: 44px;
+    font-size: 16px;
+  }
+  .workspace .list-filters { flex-wrap: wrap; }
+  .workspace .list-filters .search-field { flex-basis: 100%; }
+  .workspace .list-filters select { width: 100%; }
+  .workspace .import-small-print { font-size: 11px; line-height: 1.6; }
+  .workspace .section-heading p, .workspace .page-heading p { font-size: 13px; }
+  .workspace .finding-row summary strong, .workspace .finding-row summary div > span { font-size: 12px; }
+  .workspace .finding-detail, .workspace .finding-detail a { font-size: 13px; }
+  .workspace .finding-detail h4 { font-size: 13px; }
+  .workspace .file-code-tools form { width: 100%; }
+  .workspace .file-code-tools label { width: 100%; }
+  .workspace .file-code-tools input { flex: 1; width: 0; }
+  .workspace .file-code-tools input[type="number"] { width: 0; }
+  .workspace .table-pagination { flex-wrap: wrap; }
+  .workspace .map-toolbar-right { flex-wrap: wrap; }
+  .workspace .map-search { flex-basis: 100%; }
+  .workspace .map-toolbar-right select { flex: 1; min-width: 0; }
+  .workspace .map-pan-controls { top: 65px; }
+  .workspace .map-pan-controls button { width: 44px; height: 44px; }
+  .workspace .react-flow__controls-button { width: 44px; height: 44px; }
+  .workspace .react-flow__minimap { display: none; }
+  .workspace .map-legend { left: 66px; right: 12px; max-width: calc(100% - 78px); flex-wrap: wrap; row-gap: 4px; }
+  .workspace .snapshot-history-row { grid-template-columns: 24px minmax(0, 1fr); }
+  .workspace .snapshot-history-row input[type="checkbox"] { width: 24px; height: 24px; }
+  .workspace .deletion-actions > button { flex: 1 1 100%; }
+  .workspace .history-tools { flex-wrap: wrap; }
+  .workspace .snapshot-history-actions { flex-wrap: wrap; }
+  .narrow .panel { padding: 20px; }
+  .narrow input { min-height: 44px; font-size: 16px; }
+  .narrow :is(button, .button) { min-height: 44px; font-size: 14px; }
+  .narrow .password-toggle { width: 44px; height: 44px; }
+}

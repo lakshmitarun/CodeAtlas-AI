@@ -1,5 +1,19 @@
-export function databaseAccessLabel(provider: string) {
+import type {FlowAnalysis,PrismaDatabase} from "./analysis-flow";
+
+export function databaseAccessLabel(provider: string,database?:PrismaDatabase) {
+  if(provider==="prisma"&&database){const label={postgresql:"PostgreSQL",mysql:"MySQL",sqlite:"SQLite",sqlserver:"SQL Server",mongodb:"MongoDB",cockroachdb:"CockroachDB"}[database.engine];return `${label} (Prisma)`;}
   return provider === "mongoose" ? "MongoDB (Mongoose)" : provider === "mongodb" ? "MongoDB (native driver)" : provider === "supabase" ? "Supabase (PostgreSQL)" : provider === "prisma" ? "Prisma · database engine not identified" : "Database type not identified";
+}
+
+export function databaseAccessGroups(operations:FlowAnalysis["operations"]) {
+  const groups=new Map<string,{provider:string;label:string;evidence:PrismaDatabase["evidence"]}>();
+  for(const operation of operations) {
+    const label=databaseAccessLabel(operation.provider,operation.database);
+    if(!groups.has(label))groups.set(label,{provider:operation.provider,label,evidence:[]});
+    const group=groups.get(label)!;
+    for(const item of operation.database?.evidence??[])if(group.evidence.length<8&&!group.evidence.some(ref=>ref.path===item.path&&ref.line===item.line&&ref.end_line===item.end_line))group.evidence.push(item);
+  }
+  return [...groups.values()];
 }
 
 export { findingGuide } from "./finding-guidance";
@@ -11,6 +25,8 @@ export function explainDatabaseOperation(provider: string, target: string, opera
   if (["dropIndex","dropIndexes"].includes(operation)) return `Removes index definitions from ${storage}. This changes indexing rather than deleting the collection’s documents.`;
   if (operation === "bulkWrite") return `Runs a batch of database changes using ${storage}. Inspect the source for the individual changes.`;
   if (operation === "save") return `Saves a document using ${storage}. This may insert or update data.`;
+  if (operation === "createManyAndReturn") return `Creates records using ${storage} and returns the created records.`;
+  if (operation === "updateManyAndReturn") return `Updates records using ${storage} and returns the updated records.`;
   if (/upsert/i.test(operation)) return `Creates or updates data using ${storage}.`;
   if (/delete|remove/i.test(operation)) return `Removes data using ${storage}.`;
   if (/update|replace/i.test(operation)) return `Updates data using ${storage}.`;

@@ -5,14 +5,16 @@ import { z } from "zod";
 import { getWebConfig } from "@/lib/env";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-const credentialsSchema = z.object({ email: z.email().max(254), password: z.string().min(12).max(128) });
+const emailSchema = z.string().trim().pipe(z.email().max(254));
+const signupSchema = z.object({ email: emailSchema, password: z.string().min(12).max(128) });
+const signinSchema = z.object({ email: emailSchema, password: z.string().min(1).max(128) });
 
 export async function authenticate(form: FormData) {
   const intent = form.get("intent");
   if (intent !== "signin" && intent !== "signup") redirect("/login?message=invalid");
   const failurePage = intent === "signup" ? "/signup" : "/login";
-  const parsed = credentialsSchema.safeParse({ email: form.get("email"), password: form.get("password") });
-  if (!parsed.success) redirect(`${failurePage}?message=invalid`);
+  const parsed = (intent === "signup" ? signupSchema : signinSchema).safeParse({ email: form.get("email"), password: form.get("password") });
+  if (!parsed.success) redirect(`${failurePage}?message=${intent === "signup" ? "invalid" : "invalid-signin"}`);
   if (intent === "signup" && form.get("confirmPassword") !== parsed.data.password) {
     redirect("/signup?message=mismatch");
   }

@@ -11,6 +11,10 @@ const payload = (text = content) => ({ type: "file", path: input.path, encoding:
 const json = (data: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(data), { status, headers });
 
 describe("bounded, pinned source loading", () => {
+  it.each(['prisma/schema.prisma','.config/prisma.ts'])('loads pinned Prisma configuration evidence at %s',async path=>{
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValueOnce(json(metadata)).mockResolvedValueOnce(json({...payload(),path}));
+    expect((await loadPinnedSource({...input,path},fetcher)).path).toBe(path);
+  });
   it("loads only from the fixed API host and pinned commit and validates the inventory hash", async () => {
     vi.stubEnv("GITHUB_TOKEN", "test-private-token");
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json(metadata)).mockResolvedValueOnce(json(payload()));

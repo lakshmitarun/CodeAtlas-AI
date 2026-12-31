@@ -61,7 +61,7 @@ describe("actionable security pattern checks",()=>{
   });
   it('records the checks that actually ran and supplies specific guidance for each',()=>{
     const result=scan('export {};');
-    expect(result.coverage.checks).toHaveLength(6);
+    expect(result.coverage.checks).toHaveLength(8);
     for(const rule of result.coverage.checks!){
       const guide=findingGuide(rule==="syntax/parser"?"syntax/TS1005":rule);
       expect(guide.whyItMatters.length).toBeGreaterThan(30);

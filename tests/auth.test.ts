@@ -25,9 +25,17 @@ beforeEach(() => {
 
 describe("auth actions", () => {
   it("rejects invalid credentials and intents before contacting Auth", async () => {
-    await expect(authenticate(credentials("signin", "short"))).rejects.toThrow("redirect:/login?message=invalid");
+    await expect(authenticate(credentials("signin", ""))).rejects.toThrow("redirect:/login?message=invalid-signin");
     await expect(authenticate(credentials("delete-account"))).rejects.toThrow("redirect:/login?message=invalid");
     expect(createSupabaseServerClient).not.toHaveBeenCalled();
+  });
+  it("lets Auth verify shorter existing passwords while retaining the stronger signup policy", async () => {
+    auth.signInWithPassword.mockResolvedValue({ error: null });
+    const form=credentials("signin","legacy-8");form.set("email","  test@example.com  ");
+    await expect(authenticate(form)).rejects.toThrow("redirect:/dashboard");
+    expect(auth.signInWithPassword).toHaveBeenCalledWith({email:"test@example.com",password:"legacy-8"});
+    await expect(authenticate(credentials("signup","legacy-8"))).rejects.toThrow("redirect:/signup?message=invalid");
+    expect(auth.signUp).not.toHaveBeenCalled();
   });
   it("creates an account using only the configured confirmation origin", async () => {
     auth.signUp.mockResolvedValue({ error: null });
