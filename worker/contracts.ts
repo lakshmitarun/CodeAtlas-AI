@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {vercelSandboxConfig} from './vercel-config';
 import { parseAnalysisLimits } from "../lib/config";
 import { flowAnalysisSchema } from "../lib/analysis-flow";
 import { htmlRecognitionSchema } from "../lib/html-recognition";
@@ -61,7 +62,9 @@ export function workerConfig(env:Record<string,string|undefined>) {
     throw new Error("WORKER_DATABASE_URL must use the restricted codeatlas_runner login, never an owner/service-role credential.");
   }
   const sandbox=env.WORKER_SANDBOX??"docker";
-  if(sandbox!=="docker"&&sandbox!=="process") throw new Error("WORKER_SANDBOX must be docker or process");
+  if(sandbox!=="docker"&&sandbox!=="process"&&sandbox!=="vercel") throw new Error("WORKER_SANDBOX must be docker, vercel or process");
+  if(env.NODE_ENV==="production"&&sandbox==="process")throw new Error("WORKER_SANDBOX must be docker or vercel in production; local process mode is development only.");
   if(sandbox==="process"&&env.WORKER_ALLOW_LOCAL_PROCESS!=="1") throw new Error("Local process mode requires WORKER_ALLOW_LOCAL_PROCESS=1; it has no OS network isolation.");
-  return {url,sandbox:sandbox as "docker"|"process",limits:parseAnalysisLimits(env),token:env.GITHUB_TOKEN};
+  if(sandbox==='vercel')vercelSandboxConfig(env);
+  return {url,sandbox:sandbox as "docker"|"process"|"vercel",limits:parseAnalysisLimits(env),token:env.GITHUB_TOKEN};
 }

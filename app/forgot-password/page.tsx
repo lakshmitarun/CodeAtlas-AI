@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Forgot password | CodeAtlas AI", rob
 const messages: Record<string, string> = {
   sent: "If an account exists for that email, you’ll receive a password reset link. Check your inbox and spam folder. Open the latest link in this browser.",
   invalid: "Enter a valid email address.",
-  "rate-limit": "Too many requests. Wait a few minutes before requesting another reset email.",
+  "rate-limit": "Too many requests. Wait for the request limit to reset before requesting another reset email.",
   unavailable: "Password reset is currently unavailable. Please try again shortly.",
 };
 

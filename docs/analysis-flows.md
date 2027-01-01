@@ -1,3 +1,7 @@
+> Current quota policy: migration 021 retires all local hourly/snapshot exceptions.
+> Do not apply historical development overrides described below.
+> See [production protection](production-abuse-protection.md).
+
 # API and database flows
 
 ## Cached native MongoDB and argument provenance (v11)
@@ -44,7 +48,7 @@ worker (rebuild its image in Docker mode), and select **Run updated analysis**.
 No extra database credentials or APIs are needed. The importer requests v5;
 old snapshots stay immutable and all existing queue/snapshot limits remain.
 
-The optional `supabase/dev/local-snapshot-testing.sql` is prepared separately,
+The optional the retired local snapshot override is prepared separately,
 and is not applied automatically. It permits 20 snapshots only for accounts
 already enabled by an administrator in `local_import_testers`; all other
 accounts retain three. It requires the existing local-testing setup. This is a

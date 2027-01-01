@@ -1,5 +1,6 @@
 "use server";
 
+import { enforceAuthAbuse } from "@/lib/auth-abuse";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getWebConfig } from "@/lib/env";
@@ -8,6 +9,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 const emailSchema = z.string().trim().pipe(z.email().max(254));
 
 export async function requestPasswordReset(form: FormData) {
+  await enforceAuthAbuse("recovery");
   const email = emailSchema.safeParse(form.get("email"));
   if (!email.success) redirect("/forgot-password?message=invalid");
   let code: string | undefined;

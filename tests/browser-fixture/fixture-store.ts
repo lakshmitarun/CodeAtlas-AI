@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 import path from "node:path";
 import {analyze} from "../../worker/parser/analyze.mjs";
+import {redactSource} from "../../lib/source-redaction";
 import {sourceWindow} from "../../lib/source-window";
 import {parseFindingQuery,snapshotFindingsPageSchema} from "../../lib/snapshot-findings";
 import {snapshotHistorySchema,snapshotCleanupSchema} from "../../lib/project-management";
@@ -69,12 +70,12 @@ export async function handle(request:NextRequest,path:string[]){
     }
     if(kind==="findings"&&action==="source"){
       const found=findings.get(item),file=found&&files.get(found.fileId);
-      if(file&&found&&await exists(file.snapshotId))return json({source:{path:file.path,commitSha,...sourceWindow(file.content,found.start,found.end,Number(url.searchParams.get("context")??15))}});
+      if(file&&found&&await exists(file.snapshotId))return json({source:{path:file.path,commitSha,redaction:redactSource(file.content,file.path).redaction,...sourceWindow(redactSource(file.content,file.path).content,found.start,found.end,Number(url.searchParams.get("context")??15))}});
     }
     if(kind==="files"){
       const file=files.get(item);
       if(file&&await exists(file.snapshotId)){
-        if(action==="source")return json({source:{fileId:item,snapshotId:file.snapshotId,path:file.path,commitSha,content:file.content,totalLines:file.content.split('\n').length}});
+        if(action==="source")return json({source:{fileId:item,snapshotId:file.snapshotId,path:file.path,commitSha,...redactSource(file.content,file.path),totalLines:file.content.split('\n').length}});
         if(action==="findings"){
           const page=snapshotFindingsPageSchema.parse(await rpc("snapshot_findings_page",[file.snapshotId,file.path,"all","all","severity",0]));
           return json({fileId:item,snapshotId:file.snapshotId,commitSha,findings:page.findings,total:page.total,offset:0,hasMore:false});

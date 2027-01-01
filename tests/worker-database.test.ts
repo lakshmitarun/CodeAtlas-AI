@@ -15,8 +15,7 @@ beforeAll(async()=>{
     create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
     create function auth.uid() returns uuid language sql stable as $$select (auth.jwt()->>'sub')::uuid$$;
     grant usage on schema public,auth to anon,authenticated;grant execute on function auth.jwt(),auth.uid() to anon,authenticated;`);
-  for(const name of ['202612250001_foundation.sql','202612250002_repository_import.sql','202612250003_analysis_worker.sql','202612260004_analysis_flows.sql','202612260005_mongodb_detection.sql','202612260006_json_ld_accuracy.sql','202612260007_database_traces.sql','202612260008_actionable_findings.sql','202612270009_json_ld_scope.sql','202612270010_mongodb_document_flows.sql','202612270011_finding_accuracy.sql','202612270012_analysis_coverage.sql','202612270013_mongodb_cached_flows.sql','202612280016_node_security_findings.sql','202612280017_mongoose_continuations.sql','202612280018_array_wrapped_flows.sql','202612280019_prisma_flows.sql','202612310020_prisma_database_mounts.sql'])await db.exec(readFileSync(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8'));
-  await db.exec(readFileSync(new URL('../supabase/dev/local-import-testing.sql',import.meta.url),'utf8'));
+  for(const name of ['202612250001_foundation.sql','202612250002_repository_import.sql','202612250003_analysis_worker.sql','202612260004_analysis_flows.sql','202612260005_mongodb_detection.sql','202612260006_json_ld_accuracy.sql','202612260007_database_traces.sql','202612260008_actionable_findings.sql','202612270009_json_ld_scope.sql','202612270010_mongodb_document_flows.sql','202612270011_finding_accuracy.sql','202612270012_analysis_coverage.sql','202612270013_mongodb_cached_flows.sql','202612280016_node_security_findings.sql','202612280017_mongoose_continuations.sql','202612280018_array_wrapped_flows.sql','202612280019_prisma_flows.sql','202612310020_prisma_database_mounts.sql','202701010021_production_abuse.sql'])await db.exec(readFileSync(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8'));
   await db.query('insert into auth.users(id) values($1),($2)',[id(1),id(2)]);
 });
 afterAll(async()=>{await db?.close();});
@@ -52,62 +51,35 @@ describe('leased worker queue and atomic publication',()=>{
       {kind:'database',name:'user.create',line:4,end_line:4},
     ]);
   }));
-  it('keeps the normal snapshot cap and supports an optional 20-snapshot cap only for allowlisted testers',async()=>transaction(async()=>{
+  it('removes installed bypass capabilities, invalidates tickets and restores the three-snapshot cap',async()=>transaction(async()=>{
     await seed();const original=(await claim())!;
     await db.query('select publish_analysis_result($1,$2,$3)',[original.jobId,original.leaseToken,JSON.stringify(result())]);
     await db.exec('reset role');
     for(const version of ['js-ts-v2','js-ts-v3'])await db.query("insert into snapshots(project_id,commit_sha,analyzer_version,status) values($1,$2,$3,'succeeded')",[id(11),'a'.repeat(40),version]);
-    await db.exec(readFileSync(new URL('../supabase/dev/local-snapshot-testing.sql',import.meta.url),'utf8'));
     const before=(await db.query<{definition:string}>("select pg_get_functiondef('public.import_repository(uuid,bigint,text,text,text,text)'::regprocedure) as definition")).rows[0].definition;
-    await db.exec(before.replaceAll('js-ts-v16','js-ts-v5'));
-    const upgrade=readFileSync(new URL('../supabase/migrations/202612260008_actionable_findings.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(upgrade);await db.exec(upgrade);
-    const scoped=readFileSync(new URL('../supabase/migrations/202612270009_json_ld_scope.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(scoped);await db.exec(scoped);
-    const mongodb=readFileSync(new URL('../supabase/migrations/202612270010_mongodb_document_flows.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(mongodb);await db.exec(mongodb);
-    const accuracy=readFileSync(new URL('../supabase/migrations/202612270011_finding_accuracy.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(accuracy);await db.exec(accuracy);
-    const coverage=readFileSync(new URL('../supabase/migrations/202612270012_analysis_coverage.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(coverage);await db.exec(coverage);
-    const nativeMongo=readFileSync(new URL('../supabase/migrations/202612270013_mongodb_cached_flows.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(nativeMongo);await db.exec(nativeMongo);
-    const nodeSecurity=readFileSync(new URL('../supabase/migrations/202612280016_node_security_findings.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(nodeSecurity);await db.exec(nodeSecurity);
-    const continuations=readFileSync(new URL('../supabase/migrations/202612280017_mongoose_continuations.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(continuations);await db.exec(continuations);
-    const arrayWrapped=readFileSync(new URL('../supabase/migrations/202612280018_array_wrapped_flows.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(arrayWrapped);await db.exec(arrayWrapped);
-    const prisma=readFileSync(new URL('../supabase/migrations/202612280019_prisma_flows.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(prisma);await db.exec(prisma);
-    const databaseMounts=readFileSync(new URL('../supabase/migrations/202612310020_prisma_database_mounts.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
-    await db.exec(databaseMounts);await db.exec(databaseMounts);
-    const after=(await db.query<{definition:string}>("select pg_get_functiondef('public.import_repository(uuid,bigint,text,text,text,text)'::regprocedure) as definition")).rows[0].definition;
-    expect(after).toContain('snapshot_cap');expect(after).toContain('js-ts-v16');expect(after).not.toContain('js-ts-v5');
+    expect(before).toContain(">= 3 then raise exception 'SNAPSHOT_LIMIT'");
+    await db.exec(before.replace(">= 3 then raise exception 'SNAPSHOT_LIMIT'",">= 20 then raise exception 'SNAPSHOT_LIMIT'"));
+    await db.exec("create table codeatlas_private.local_import_testers(user_id uuid primary key,enabled boolean); create function public.reserve_repository_import_local() returns uuid language sql as $$select gen_random_uuid()$$; grant execute on function public.reserve_repository_import_local() to authenticated");
+    await db.query('insert into codeatlas_private.local_import_testers values($1,true)',[id(1)]);
+    await db.query('insert into codeatlas_private.import_tickets(user_id) values($1)',[id(1)]);
+    const restore=readFileSync(new URL('../supabase/migrations/202701010021_production_abuse.sql',import.meta.url),'utf8').replace(/^begin;\r?\n/m,'').replace(/^commit;\r?$/m,'');
+    await db.exec(restore);await db.exec(restore);
+    expect((await db.query('select id from codeatlas_private.import_tickets')).rows).toHaveLength(0);
+    expect((await db.query("select to_regprocedure('public.reserve_repository_import_local()') as rpc,to_regclass('codeatlas_private.local_import_testers') as testers")).rows[0]).toEqual({rpc:null,testers:null});
+    expect((await db.query('select id from snapshots where project_id=$1',[id(11)])).rows).toHaveLength(3);
     await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(1)})]);await db.exec('set local role authenticated');
-    let ticket=(await db.query<{ticket:string}>('select reserve_repository_import() as ticket')).rows[0].ticket;
-    await db.exec('savepoint normal_cap');await expect(db.query("select import_repository($1,1,'octocat','Hello-World','main',$2)",[ticket,'b'.repeat(40)])).rejects.toThrow('SNAPSHOT_LIMIT');await db.exec('rollback to savepoint normal_cap');
-    await db.exec('reset role');await db.query('insert into codeatlas_private.local_import_testers(user_id,enabled) values($1,true)',[id(1)]);await db.exec('set local role authenticated');
-    for(let commit=1;commit<=17;commit++){
-      await db.query("select import_repository($1,1,'octocat','Hello-World','main',$2)",[ticket,commit.toString(16).padStart(40,'0')]);
-      await db.exec('reset role');await db.query("update analysis_jobs set status='cancelled' where user_id=$1 and status='queued'",[id(1)]);await db.exec('set local role authenticated');
-      ticket=(await db.query<{ticket:string}>('select reserve_repository_import_local() as ticket')).rows[0].ticket;
-    }
-    expect((await db.query('select id from snapshots where project_id=$1',[id(11)])).rows).toHaveLength(20);
-    await db.exec('savepoint test_cap');await expect(db.query("select import_repository($1,1,'octocat','Hello-World','main',$2)",[ticket,'d'.repeat(40)])).rejects.toThrow('SNAPSHOT_LIMIT');await db.exec('rollback to savepoint test_cap');
+    const ticket=(await db.query<{ticket:string}>('select reserve_repository_import() as ticket')).rows[0].ticket;
+    await db.exec('savepoint capped');await expect(db.query("select import_repository($1,1,'octocat','Hello-World','main',$2)",[ticket,'b'.repeat(40)])).rejects.toThrow('SNAPSHOT_LIMIT');await db.exec('rollback to savepoint capped');
   }));
-  it('bypasses only hourly quota for allowlisted test users and preserves active-job checks',async()=>transaction(async()=>{
-    await seed();await db.exec('reset role');
-    await db.query('insert into codeatlas_private.local_import_testers(user_id,enabled) values($1,true)',[id(1)]);
-    await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(1)})]);await db.exec('set local role authenticated');
+  it('enforces the hourly user budget and denies direct access to retired bypass RPCs',async()=>transaction(async()=>{
+    await db.exec('reset role');await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(1)})]);await db.exec('set local role authenticated');
     for(let i=0;i<5;i++)await db.query('select reserve_repository_import()');
-    await db.exec('savepoint exhausted');await expect(db.query('select reserve_repository_import()')).rejects.toThrow('IMPORT_RATE_LIMIT');await db.exec('rollback to savepoint exhausted');
-    let ticket='';for(let i=0;i<8;i++)ticket=(await db.query<{ticket:string}>('select reserve_repository_import_local() as ticket')).rows[0].ticket;
-    await db.exec('savepoint active_job');await expect(db.query("select import_repository($1,1,'octocat','Hello-World','main',$2)",[ticket,'b'.repeat(40)])).rejects.toThrow('ACTIVE_JOB_EXISTS');await db.exec('rollback to savepoint active_job');
-    await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(2)})]);
-    await db.exec('savepoint other_user');await expect(db.query('select reserve_repository_import_local()')).rejects.toThrow('LOCAL_TESTING_NOT_ENABLED');await db.exec('rollback to savepoint other_user');
-    await db.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify({sub:id(1),is_anonymous:true})]);
-    await db.exec('savepoint anonymous_user');await expect(db.query('select reserve_repository_import_local()')).rejects.toThrow('UNAUTHENTICATED');await db.exec('rollback to savepoint anonymous_user');
+    await db.exec('savepoint capped');await expect(db.query('select reserve_repository_import()')).rejects.toThrow('IMPORT_RATE_LIMIT');await db.exec('rollback to savepoint capped');
+    await db.exec('savepoint retired');await expect(db.query('select reserve_repository_import_local()')).rejects.toThrow('does not exist');await db.exec('rollback to savepoint retired');
+    await db.exec('set local role anon');
+    await db.exec('savepoint anon');await expect(db.query('select reserve_repository_import()')).rejects.toThrow('permission denied');await db.exec('rollback to savepoint anon');
+    await db.exec('set local role codeatlas_worker');
+    await db.exec('savepoint worker');await expect(db.query('select reserve_repository_import()')).rejects.toThrow('permission denied');await db.exec('rollback to savepoint worker');
   }));
   it('preserves old results and queues v16 with owner-only source coverage reads',async()=>transaction(async()=>{
     await seed();const original=(await claim())!;

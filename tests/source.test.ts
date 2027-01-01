@@ -18,7 +18,7 @@ describe("bounded, pinned source loading", () => {
   it("loads only from the fixed API host and pinned commit and validates the inventory hash", async () => {
     vi.stubEnv("GITHUB_TOKEN", "test-private-token");
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json(metadata)).mockResolvedValueOnce(json(payload()));
-    expect(await loadPinnedSource(input, fetcher)).toEqual({ content, commitSha: input.commitSha, path: input.path });
+    expect(await loadPinnedSource(input, fetcher)).toEqual({ redaction:{version:1,maskedValues:0}, content, commitSha: input.commitSha, path: input.path });
     expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["https://api.github.com/repos/octocat/Hello-World", `https://api.github.com/repos/octocat/Hello-World/contents/app/page.tsx?ref=${input.commitSha}`]);
     expect(fetcher.mock.calls[0][1]?.headers).toHaveProperty("Authorization");
     expect(fetcher.mock.calls[1][1]?.headers).not.toHaveProperty("Authorization");

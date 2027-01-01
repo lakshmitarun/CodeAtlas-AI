@@ -14,7 +14,7 @@ export async function GET(_request:Request,{params}:{params:Promise<{id:string}>
     if(!z.uuid().safeParse(id).success)return apiResponse({error:{code:"NOT_FOUND"}},404);
     const {file,snapshot,project}=await ownedAnalyzedFile(supabase,user.id,id);
     const source=await loadPinnedSource({owner:project.owner,repo:project.repo,githubRepoId:project.github_repo_id,commitSha:snapshot.commit_sha,path:file.path,contentHash:file.content_hash,sizeBytes:file.size_bytes,lineCount:file.line_count});
-    return apiResponse({source:{fileId:file.id,snapshotId:snapshot.id,path:source.path,commitSha:source.commitSha,content:source.content,totalLines:file.line_count}});
+    return apiResponse({source:{fileId:file.id,snapshotId:snapshot.id,path:source.path,commitSha:source.commitSha,content:source.content,redaction:source.redaction,totalLines:file.line_count}});
   }catch(error){
     if(error instanceof SourceError)return apiResponse({error:{code:error.code}},error.status);
     if(error instanceof GitHubError&&error.code==="GITHUB_RATE_LIMIT"){

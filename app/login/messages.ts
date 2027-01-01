@@ -6,7 +6,7 @@ export const authMessages: Record<string, string> = {
   mismatch: "Your passwords do not match. Enter the same password in both fields.",
   confirm: "Check your email to confirm your account, then sign in. If already registered, use Sign in.",
   "not-confirmed": "Confirm your email before signing in. Check your inbox and spam folder.",
-  "rate-limit": "Too many attempts or confirmation emails. Please wait a few minutes before trying again.",
+  "rate-limit": "Too many attempts or confirmation emails. Wait for the request limit to reset before trying again.",
   disabled: "Email account access is currently unavailable. Please contact the app owner.",
   "weak-password": "Choose a stronger password with at least 12 characters, including letters, numbers and symbols.",
   "invalid-email": "That email address could not be accepted. Check it and try again.",

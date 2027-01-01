@@ -4,8 +4,8 @@ This worker processes imported public JavaScript/TypeScript repositories without
 
 ## Setup for this project
 
-1. Run `npm install` to get the new worker dependencies.
-2. Apply **only** `supabase/migrations/202612250003_analysis_worker.sql` once in the same Supabase project's SQL editor. Migrations 001 and 002 have already been applied. This migration adds lease fencing and worker functions, removes direct result-write grants from `codeatlas_worker`, and creates `codeatlas_runner` as a **NOLOGIN** role with no password.
+1. Run `npm ci` for the project's locked worker dependencies.
+2. Apply the missing files in `supabase/migrations/` in filename order in the same Supabase project. Existing development installations have applied through 020; do not reinitialize their database. Migration 003 adds lease fencing and worker functions and creates the restricted **NOLOGIN** runner role; later migrations add the current analysis and cleanup behavior.
 3. Generate a strong password locally and enable the restricted runner login in Supabase's SQL editor. Replace the placeholder in the following SQL before running it; never send the password in chat or commit it:
 
    ```sql
@@ -14,20 +14,24 @@ This worker processes imported public JavaScript/TypeScript repositories without
 
 4. Copy `.env.worker.example` to `.env.worker`. In Supabase's **Connect** dialog, find the session-pooler connection string. Keep the project's pooler host/database and session-mode port, replace the username with `codeatlas_runner.PROJECT_REF`, and use the generated runner password. URL-encode special characters in the password. Set that connection string as `WORKER_DATABASE_URL`. Do not use the `postgres` owner's password, a service-role key, or a publishable key. See [Supabase connection options](https://supabase.com/docs/guides/database/connecting-to-postgres).
 5. Choose one parser mode below. Keep `npm run dev` in one terminal. Run `npm run worker` in a second terminal, or `npm run worker:once` to process at most one available job. The worker loads `.env.worker` only, not `.env.local`.
-6. Refresh the dashboard. An existing queued import should progress to `running` and then `succeeded`, or fail with a safe error code. Completed snapshots get a **View analysis results** link. Findings and file inventory are currently displayed up to 100 rows each.
+6. Refresh the dashboard. An existing queued import should progress to `running` and then `succeeded`, or fail with a safe error code. Completed snapshots expose the overview, flows, findings, file explorer and coverage views with source evidence.
 
-No Redis or AI key is required. A public-read `GITHUB_TOKEN` in `.env.worker` is optional; downloading source still works without it within GitHub's shared IP allowance. The token is sent only to `api.github.com`, never to codeload or the parser. Quota failures are retried within the job's attempt cap.
+No Redis or AI key is required by the analysis worker. The production website
+separately requires the [abuse-protection settings](production-abuse-protection.md). A public-read `GITHUB_TOKEN` in `.env.worker` is optional; downloading source still works without it within GitHub's shared IP allowance. The token is sent only to `api.github.com`, never to codeload or the parser. Quota failures are retried within the job's attempt cap.
 
 ## Parser mode A: Docker (default)
 
-Docker is not installed on the current development machine. Install/start Docker with a Linux-container engine before selecting this mode; this change does not install Docker or WSL. Once available:
+Docker Desktop is installed on the development machine, and the Linux-engine isolation checks have passed. On a fresh machine, install/start a Linux Docker engine first. To switch an existing development configuration, set `WORKER_SANDBOX=docker` in `.env.worker`, then run:
 
 ```sh
 npm run worker:build-sandbox
+npm run worker:scan-image
+npm run worker:verify-docker
+npm run worker:preflight
 npm run worker
 ```
 
-The locally built parser image uses the project's locked dependencies, skips dependency install scripts, and includes no environment files. Each job runs a fresh non-root container with no network, no credentials, no host mounts, a read-only root filesystem, a bounded temporary filesystem, 512 MiB memory, one CPU, 64-process limit, dropped capabilities and no-new-privileges. Source is sent over stdin as data; only bounded JSON metadata comes back. A named container is force-removed on completion, cancellation or timeout. Image availability is checked before claiming any job. Actual Docker execution must be verified on a machine with Docker before release; it could not be exercised here.
+The runtime image contains the parser and locked TypeScript dependency, with no environment files or web application dependencies. Jobs use the non-root, offline, read-only resource policy and an independent 130-second container watchdog. Startup validates the image and runs a real parser smoke test before claiming jobs; an uncertain cleanup stops the worker. Real kernel isolation, OOM termination, watchdog and cancellation probes passed locally, as did separate-connection PostgreSQL tests. See [production verification, reports and supervision](production-worker-verification.md).
 
 ## Parser mode B: local development process
 
@@ -41,6 +45,8 @@ WORKER_ALLOW_LOCAL_PROCESS=1
 Then run `npm run worker`. This parser runs in a separate Node.js process with a sanitized environment, no credentials, Node filesystem permissions limited to the trusted parser and TypeScript package, no child-process/native-addon/worker permissions, a 256 MiB V8 heap cap and the job deadline. It receives source only on stdin and never loads repository modules or config.
 
 This mode **does not enforce OS network isolation or full process memory/CPU limits**. The Node permission model is an additional development guard, not a hostile-code sandbox. Do not present this mode as production isolation. Use the default container mode for the security release gate.
+
+Production configuration now rejects this mode even when the local override is set.
 
 ## Queue lifecycle and credentials
 

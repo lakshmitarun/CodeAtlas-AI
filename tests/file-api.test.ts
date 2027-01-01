@@ -28,7 +28,7 @@ beforeEach(()=>{
   rows=Array.from({length:51},(_,index)=>({id:`00000000-0000-4000-8000-${String(index+10).padStart(12,"0")}`,rule_id:"security/raw-html",severity:"medium",confidence:"high",line_start:1,line_end:2,message:"Review",remediation:"Check input"}));
   auth.mockResolvedValue({data:{user:{id:"owner",is_anonymous:false}},error:null});
   vi.mocked(createSupabaseServerClient).mockResolvedValue({auth:{getUser:auth},from} as unknown as Awaited<ReturnType<typeof createSupabaseServerClient>>);
-  vi.mocked(loadPinnedSource).mockResolvedValue({path:"src/a.ts",commitSha:"a".repeat(40),content:"first\n<script>alert(1)</script>"});
+  vi.mocked(loadPinnedSource).mockResolvedValue({redaction:{version:1,maskedValues:0},path:"src/a.ts",commitSha:"a".repeat(40),content:"first\n<script>alert(1)</script>"});
 });
 describe("owned analyzed file access",()=>{
   it.each([source,findings])("denies unsigned and anonymous sessions before file or network access",async handler=>{

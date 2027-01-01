@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 vi.mock("server-only", () => ({}));
+vi.mock("../lib/auth-abuse", () => ({ enforceAuthAbuse: vi.fn() }));
 vi.mock("next/navigation", () => ({ redirect: (path: string) => { throw new Error(`redirect:${path}`); } }));
 vi.mock("../lib/supabase/server", () => ({ createSupabaseServerClient: vi.fn() }));
 vi.mock("../lib/env", () => ({ getWebConfig: () => ({ APP_URL: "https://codeatlas.example" }) }));

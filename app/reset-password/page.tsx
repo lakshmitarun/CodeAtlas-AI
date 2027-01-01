@@ -15,7 +15,7 @@ const messages: Record<string, string> = {
   mismatch: "Your passwords do not match. Enter the same password in both fields.",
   "weak-password": "Choose a stronger password with letters, numbers and symbols.",
   "same-password": "Choose a password different from your previous password.",
-  "rate-limit": "Too many attempts. Wait a few minutes before trying again.",
+  "rate-limit": "Too many attempts. Wait for the request limit to reset before trying again.",
   unavailable: "Your password could not be updated. Please try again shortly.",
 };
 

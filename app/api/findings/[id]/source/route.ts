@@ -30,7 +30,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (!file) return apiResponse({ error: { code: "NOT_FOUND" } }, 404);
     const source = await loadPinnedSource({ owner: project.owner, repo: project.repo, githubRepoId: project.github_repo_id, commitSha: snapshot.commit_sha,
       path: file.path, contentHash: file.content_hash, sizeBytes: file.size_bytes, lineCount: file.line_count });
-    return apiResponse({ source: { path: source.path, commitSha: source.commitSha, ...sourceWindow(source.content, finding.line_start, finding.line_end, context.data) } });
+    return apiResponse({ source: { path: source.path, commitSha: source.commitSha, redaction:source.redaction, ...sourceWindow(source.content, finding.line_start, finding.line_end, context.data) } });
   } catch (error) {
     if (error instanceof SourceError) return apiResponse({ error: { code: error.code } }, error.status);
     if (error instanceof GitHubError && error.code === "GITHUB_RATE_LIMIT") {

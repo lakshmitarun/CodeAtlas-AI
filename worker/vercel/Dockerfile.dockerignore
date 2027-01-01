@@ -1,0 +1,16 @@
+*
+!package.json
+!package-lock.json
+!worker
+!worker/*.ts
+!worker/parser
+!worker/parser/*.mjs
+!worker/certs
+!worker/certs/*.crt
+!lib
+!lib/config.ts
+!lib/analysis-flow.ts
+!lib/html-recognition.ts
+!lib/analysis-coverage.ts
+!lib/github
+!lib/github/repository.ts

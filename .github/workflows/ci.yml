@@ -2,9 +2,26 @@ name: Foundation checks
 on:
   push:
   pull_request:
+  workflow_dispatch:
+  merge_group:
 permissions:
   contents: read
 jobs:
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm run secrets:install
+      - run: npm run secrets:test
+      - run: npm run secrets:scan
   checks:
     runs-on: ubuntu-latest
     env:
@@ -21,4 +38,84 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
+      - run: docker pull redis@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+      - run: npm run abuse:verify
+        env:
+          ABUSE_REDIS_TEST: '1'
       - run: npm audit --omit=dev --audit-level=high
+  docker-isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run worker:build-sandbox
+      - run: npm run worker:verify-docker
+      - run: npm run worker:scan-image
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: docker-isolation-report
+          path: |
+            coverage/docker-isolation.json
+            coverage/parser-image-scan.json
+            coverage/parser-image-vulnerabilities.json
+          if-no-files-found: error
+  vercel-worker-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run worker:build-vercel
+      - run: npm run worker:test-vercel-local
+      - run: npm run worker:scan-vercel
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vercel-worker-local-reports
+          path: |
+            coverage/vercel-local-execution.json
+            coverage/vercel-worker-scan.json
+            coverage/vercel-worker-vulnerabilities.json
+          if-no-files-found: error
+  postgres-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: codeatlas_worker_ci
+          POSTGRES_PASSWORD: ephemeral-ci-admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      WORKER_CI_DATABASE_URL: postgresql://postgres:ephemeral-ci-admin@127.0.0.1:5432/codeatlas_worker_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run worker:verify-postgres
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: postgres-worker-report
+          path: coverage/postgres-worker.json
+          if-no-files-found: error

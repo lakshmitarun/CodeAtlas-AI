@@ -19,6 +19,7 @@
 
 # production
 /build
+/.worker-output/
 
 # misc
 .DS_Store

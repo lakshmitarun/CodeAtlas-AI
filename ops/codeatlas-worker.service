@@ -1,0 +1,35 @@
+# Example only: install on a dedicated Linux host after Docker verification.
+# The service account must have access to its reviewed rootless Docker engine.
+[Unit]
+Description=CodeAtlas analysis worker
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=codeatlas-worker
+WorkingDirectory=/opt/codeatlas
+Environment=NODE_ENV=production
+Environment=DOCKER_CONFIG=/etc/codeatlas/docker
+EnvironmentFile=/etc/codeatlas/worker.env
+ExecStartPre=/usr/bin/node --import tsx scripts/worker-preflight.mts
+ExecStart=/usr/bin/node --max-old-space-size=256 --import tsx worker/main.ts
+Restart=on-failure
+RestartPreventExitStatus=78
+RestartSec=5
+KillSignal=SIGTERM
+KillMode=mixed
+TimeoutStartSec=60
+TimeoutStopSec=45
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+LimitNOFILE=1024
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

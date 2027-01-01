@@ -15,13 +15,14 @@ export function ReanalyzeButton({ projectId, label="Run updated analysis" }: { p
       if (!response.ok) {
         const messages: Record<string, string> = {
           ACTIVE_JOB_EXISTS: "An analysis is already active. Check its status on the dashboard.",
-          IMPORT_RATE_LIMIT: "The hourly import request limit has been reached. Wait for the limit to reset before trying again.",
+          IP_RATE_LIMIT: "Too many requests from this network. Wait before trying again.",
+  ABUSE_PROTECTION_UNAVAILABLE: "Request protection is temporarily unavailable. Please try again shortly.",
+  IMPORT_RATE_LIMIT: "The hourly import request limit has been reached. Wait for the limit to reset before trying again.",
           SNAPSHOT_LIMIT: "This repository has reached its snapshot allowance. A new scan could not be created.",
           RETRY_LIMIT: "This snapshot has reached its retry limit.",
           GLOBAL_JOB_LIMIT: "The analysis queue is full. Please try again later.",
           UNAUTHENTICATED: "Your session expired. Sign in again to request an analysis.",
           IMPORT_SETUP_REQUIRED: "The analysis database update is not available yet. Check the migration setup.",
-          LOCAL_TESTING_NOT_ENABLED: "Local testing is not enabled for this account in the development database.",
           GITHUB_RATE_LIMIT: "GitHub's request limit has been reached. Please try again later.",
         };
         setMessage(messages[body.error?.code] ?? "Analysis could not be queued. Check the dashboard or try again later."); return;

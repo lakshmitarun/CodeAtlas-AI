@@ -1,3 +1,7 @@
+> Current quota policy: migration 021 retires all local hourly/snapshot exceptions.
+> Do not apply historical development overrides described below.
+> See [production protection](production-abuse-protection.md).
+
 # Analysis coverage (v10)
 
 The Coverage tab describes the pinned scan without presenting unsupported code
@@ -33,7 +37,7 @@ After migrations 001–011, apply only
 run updated analysis. Migration 012 requests `js-ts-v10` while preserving existing
 quotas (including the optional allowlisted 20-snapshot allowance), grants and old
 results. It is idempotent and rejects an unexpected importer version. Fresh
-development setup now uses `supabase/dev/local-snapshot-testing.sql` after 013
+development setup now uses the retired local snapshot override after 013
 to retain the latest v11 MongoDB analyzer.
 No new API keys or environment variables are needed.
 

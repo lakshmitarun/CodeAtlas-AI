@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --ignore-scripts",
+  "buildCommand": "node scripts/prepare-worker-output.mjs",
+  "outputDirectory": ".worker-output",
+  "daemons": {
+    "analysis": {
+      "root": ".",
+      "entrypoint": "worker/vercel/Dockerfile",
+      "instances": {
+        "bom1": 0
+      },
+      "resources": {
+        "requests": {
+          "memory": "1Gi"
+        }
+      },
+      "terminationGracePeriodSeconds": 45
+    }
+  },
+  "git": {
+    "deploymentEnabled": false
+  }
+}

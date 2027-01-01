@@ -1,5 +1,6 @@
 "use server";
 
+import { enforceAuthAbuse } from "@/lib/auth-abuse";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getWebConfig } from "@/lib/env";
@@ -12,6 +13,7 @@ const signinSchema = z.object({ email: emailSchema, password: z.string().min(1).
 export async function authenticate(form: FormData) {
   const intent = form.get("intent");
   if (intent !== "signin" && intent !== "signup") redirect("/login?message=invalid");
+  await enforceAuthAbuse(intent);
   const failurePage = intent === "signup" ? "/signup" : "/login";
   const parsed = (intent === "signup" ? signupSchema : signinSchema).safeParse({ email: form.get("email"), password: form.get("password") });
   if (!parsed.success) redirect(`${failurePage}?message=${intent === "signup" ? "invalid" : "invalid-signin"}`);
@@ -42,6 +44,7 @@ export async function authenticate(form: FormData) {
 }
 
 export async function signOut() {
+  await enforceAuthAbuse("signout");
   const supabase = await createSupabaseServerClient(true);
   const { error } = await supabase.auth.signOut({ scope: "local" });
   if (error) redirect("/login?message=failed");

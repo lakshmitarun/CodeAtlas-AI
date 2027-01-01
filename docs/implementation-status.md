@@ -2,18 +2,112 @@
 
 Source: CodeAtlas AI Technical architecture blueprint, v1.0, 12 pages, supplied by the project owner. This records implementation status, not a claim that the entire design is delivered.
 
+For the current launch blockers, verified implementation gaps and optional scope,
+see the [2027-01-01 pre-deployment review](pre-deployment-review.md). Historical
+milestone notes below are not substitutes for the current release gate.
+
 The initial checkout contained a Next.js starter with React, TypeScript, Tailwind, ESLint and newly added Supabase/Zod dependencies. The application still displayed the starter screen. There were no auth helpers, migrations, RLS policies, tests, analysis workers or product APIs.
 
 | PDF area | This foundation increment | Remaining work |
 | --- | --- | --- |
-| Foundation (pp. 5, 7, 11–12) | Signup/login/confirmation/logout verified by owner, server access, config validation, baseline headers, threat model, CI | Production setup and security release checks |
+| Foundation (pp. 5, 7, 11â€“12) | Signup/login/confirmation/logout verified by owner, server access, config validation, baseline headers, threat model, CI | Production setup and security release checks |
 | Data model (p. 5) | Application RLS, private quotas, owner-bound import/cancel/cleanup, lease tokens, restricted runner role and transactional result publication; owner-confirmed cascaded deletion | AI operations and automatic retention job |
 | API/UI (p. 6) | Auth, import, owned jobs/status/cancellation, repository deletion and snapshot history/cleanup, global findings search/filter/pagination, redesigned workspace, folder/file dependency graph, evidence inspector, API/database flows, verified source windows and analyzed-file reader | AI routes/pages |
 | Import (p. 3) | Strict IDs, public metadata, pinned SHA, deduplication, queue/quotas, bounded archive download, filtering and resource caps | Broader unsupported-structure handling and refresh UX |
 | Analysis (p. 4) | Trusted TypeScript AST inventory, symbols, relative/declared-alias edges, separate import coverage counts, initial syntax/security rules, Express/Next app routes, Prisma/Mongoose/Supabase operations and evidence-linked handler/helper flows | Full type/ESLint rules, broader framework/SQL support, runtime/dataflow precision, impact and automated documentation |
-| Worker (p. 8) | Claim/lease/heartbeat, stale-token fencing, retry cap/backoff, cancellation, atomic publication, bounded in-memory source, Docker/process parser modes; owner applied migration 003 and verified a live hosted scan with strict TLS | Docker isolation (Docker absent locally), retention and deployment hardening |
+| Worker (p. 8) | Claim/lease/heartbeat, stale-token fencing, retry cap/backoff, cancellation, atomic publication, bounded in-memory source, verified local Docker isolation, final image vulnerability gate and restricted-login production preflight | Target-host verification, retention and deployment hardening |
 | AI (p. 9) | No provider requests or AI controls are enabled | Consent, redaction, quotas, retrieval, validated suggestions and citations |
-| Deployment/tests (pp. 10–11) | PostgreSQL-engine RLS/lifecycle tests, hostile archive fixtures, real parser child tests, API/config tests, opt-in real GitHub download/analysis smoke test, CI | Multi-process queue contention on hosted Postgres, Docker execution, full Playwright flows, benchmark and release checks |
+| Deployment/tests (pp. 10â€“11) | PostgreSQL-engine RLS/lifecycle tests, hostile archive fixtures, real parser child tests, API/config tests, opt-in real GitHub download/analysis smoke test, local Docker execution and image scan, CI | Multi-process queue contention on hosted Postgres, target-host Docker checks, full Playwright flows, benchmark and release checks |
+
+## Source viewer credential redaction
+
+The source loader now verifies the original file hash/size/lines, then masks supported
+password, token, URL-credential and private-key patterns before returning full files
+or finding snippets. Same-length masks preserve line endings, highlights and navigation.
+Clients require redaction metadata, disclose its limits and label GitHub originals as
+unmasked. No unmask option exists. See [redaction coverage and limitations](source-redaction.md).
+Repository/history/CI secret scanning is now implemented; see [scanner scope and
+checks](secret-scanning.md). Hosted CI execution and required branch protection
+remain pending.
+Nothing was deployed or enabled in the cloud for this change.
+
+## Repository and CI secret scanning
+
+Added checksum-pinned Gitleaks installation, full reachable Git-history scanning,
+tracked/non-ignored working-tree scanning, location-only reports, bounded execution
+and safe failure handling. The new `secret-scan` CI job runs synthetic security
+fixtures before scanning, using a full checkout without persisted credentials.
+Fixture exceptions require both a specific rule/path and a known synthetic value;
+tests are not broadly ignored. See [commands, coverage and limits](secret-scanning.md).
+No push, hosted CI run, deployment, secret rotation or history rewrite was performed.
+
+## Production abuse protection
+
+Added shared, atomic per-IP Redis budgets before expensive proxy work and inside
+actual auth actions, trusted Vercel address normalization and HMAC keys, safe
+429/retry responses and fail-closed production outages. Migration 021 removes the
+local reservation RPC/allowlist, restores canonical quotas, invalidates tickets
+and serializes queue admission. Old setup scripts and the local flag are retired.
+See [limits, tests and required setup](production-abuse-protection.md). The migration
+and Redis/Vercel settings remain unapplied remotely; nothing was deployed.
+
+## Production Redis settings preparation
+
+Prepared an ignored private production setup file with a generated IP-hashing key,
+without changing the active local environment or displaying credentials. Added
+idempotent preparation, offline format checking and explicit live Redis Lua checks
+with safe status-only output and short-lived test keys. Future website functions
+now request Mumbai (`bom1`). The owner needs to supply the Upstash REST URL and
+read/write token; no provider resource or deployment was created. See
+[clear owner steps](production-redis-setup.md).
+
+## Website deployment preparation
+
+The chosen first deployment is Vercel for the website, the existing Supabase
+project for authentication/data and a laptop worker for demo analysis. Added
+explicit Next.js build/install configuration, Node 24 runtime metadata and
+[step-by-step deployment instructions](deployment.md). The local production
+build passed with placeholder public settings. No Vercel project, deployment,
+cloud server, real environment value or Supabase URL setting was changed.
+The Vercel Daemon/Sandbox worker is now implemented and tested locally. It preserves
+the leased queue and adds ephemeral offline parser VMs, credential separation,
+startup policy checks, bounded streaming and fatal cleanup handling. A dedicated
+worker image and separate-project configuration keep database credentials outside
+the website and parser. Instance count remains zero. Local SDK-shaped Linux
+execution passed three checks; the full suite passes 872 tests with 12 opt-in
+cases skipped. Actual Vercel verification is blocked because no project/authentication
+is configured. See [hosted worker scope and release gate](vercel-worker.md).
+The final local worker image was rebuilt and scanned successfully: zero known
+findings across 19 Alpine and 68 Node packages, with the report matched to the
+exact image ID. The website production build also passed compilation, TypeScript
+and page generation. The hosted worker remains disabled and no deployment was
+performed; cloud verification is still pending.
+
+## Worker isolation and reliability hardening
+
+Production now requires Docker, validates and pins the parser image at startup,
+uses a minimal runtime image and independent container watchdog, and fails closed
+on uncertain cleanup. Reconnect backoff, publication acknowledgements, shutdown,
+input streaming and restricted-role checks have additional regressions. Docker
+kernel probes and a disposable multi-connection PostgreSQL gate are prepared in
+CI, with artifact reports and a production preflight/service runbook. Actual
+Docker Desktop Linux/cgroup-v2 execution now passes six isolation checks;
+disposable PostgreSQL integration passes five separate-connection checks. The
+production preflight passed with zero jobs claimed and test containers were
+removed. This is local verification, not a production-readiness certification. See
+[verification status and release gates](production-worker-verification.md).
+Local validation: 844 tests, lint, TypeScript and the production build passed;
+the production dependency audit reported zero advisories. A stray prefix in
+migration 020 was corrected before the successful PostgreSQL migration run.
+
+The final parser runtime now uses digest-pinned Node 24 on Alpine 3.25, removes
+unused package managers and applies available OS security updates. The offline
+Trivy scan reports zero known vulnerabilities across 27 OS packages and locked
+TypeScript. The repeatable `worker:scan-image` command and CI gate reject all
+high/critical findings, including unfixed advisories. Six real isolation checks
+and restricted-login preflight passed again for the patched image. See
+[image findings, fixes and scope](parser-image-security.md). Target-host
+supervision/load verification remains outstanding.
 
 ## Prisma database identification and route mounting update
 
@@ -118,11 +212,11 @@ deleted. 500 tests, lint and production build passed. See
 
 ## JSON-LD accuracy update
 
-The v4 analyzer recognizes the supported JSON-LD serialization and escaping pattern, records its source evidence separately from issues, and retains raw HTML warnings for unsafe or uncertain patterns. Migration 006 is applied in the development project. A fresh portfolio scan was verified in the app: 39 files, zero findings, and one recognized JSON-LD protection at lines 83–97. Older stored results remain intact. Other environments need migration 006 and a fresh scan. See [rule coverage and rollout](json-ld-analysis.md).
+The v4 analyzer recognizes the supported JSON-LD serialization and escaping pattern, records its source evidence separately from issues, and retains raw HTML warnings for unsafe or uncertain patterns. Migration 006 is applied in the development project. A fresh portfolio scan was verified in the app: 39 files, zero findings, and one recognized JSON-LD protection at lines 83â€“97. Older stored results remain intact. Other environments need migration 006 and a fresh scan. See [rule coverage and rollout](json-ld-analysis.md).
 
 ## Database traces update
 
-V5 adds native MongoDB driver detection, Supabase SSR factories, single-operation returning writes, and ordered handler/helper/database source ranges. The UI labels the driver, explains each operation, links every trace step to the pinned commit, and keeps import-only candidates separate. Migration 007 and the optional allowlisted five-snapshot testing extension are applied in the development project; other accounts retain the three-snapshot quota. A fresh C4GT scan completed with 91 files, 61 API routes and 319 database operations. The live UI was verified for GET /api/admin/users: getUsers at backend/controllers/adminController.js:20–43 connects to User.find at line 27, with pinned source links. No old snapshots were removed. SQL/Prisma engine identification, injected clients and runtime paths remain outside this increment. See [coverage and rollout](analysis-flows.md).
+V5 adds native MongoDB driver detection, Supabase SSR factories, single-operation returning writes, and ordered handler/helper/database source ranges. The UI labels the driver, explains each operation, links every trace step to the pinned commit, and keeps import-only candidates separate. Migration 007 and the optional allowlisted five-snapshot testing extension are applied in the development project; other accounts retain the three-snapshot quota. A fresh C4GT scan completed with 91 files, 61 API routes and 319 database operations. The live UI was verified for GET /api/admin/users: getUsers at backend/controllers/adminController.js:20â€“43 connects to User.find at line 27, with pinned source links. No old snapshots were removed. SQL/Prisma engine identification, injected clients and runtime paths remain outside this increment. See [coverage and rollout](analysis-flows.md).
 
 ## Portfolio native MongoDB update
 
@@ -133,7 +227,7 @@ portfolio snapshot `35fce745-3717-4ad8-89e6-cbaffb387838` completed with 39 file
 11 MongoDB operations, six source-connected POST /api/contact operations and zero
 findings. The UI identifies the native driver, shows the consumeContactLimit
 helper chain, and its database source link was verified to open the hash-checked
-lib/contact-store.ts lines 70–75. Five script operations remain separate. The
+lib/contact-store.ts lines 70â€“75. Five script operations remain separate. The
 maintenance ping command is a coverage gap, not an invented collection operation.
 470 tests, three pinned live regressions, lint and production build passed; the
 updated worker remains running. See [validation record](portfolio-mongodb.md).
@@ -185,7 +279,7 @@ portfolio is covered by an opt-in regression test. See [findings coverage](findi
 
 Migrations 008 and 009 are applied in the development project and the worker is
 running with v7 support. A fresh portfolio scan completed with 39 files and zero
-findings; the live Findings page shows escaped JSON-LD at app/page.tsx:83–97 as a
+findings; the live Findings page shows escaped JSON-LD at app/page.tsx:83â€“97 as a
 recognized protection and exposes the check list. Expanded rule guidance, pinned
 line-range links, contextual examples and verification steps were checked in the
 browser and rendering tests. Older completed results remain intact.
@@ -210,7 +304,7 @@ open the reader. Existing completed snapshots work without another analysis or
 migration. See [file explorer behavior and access](file-explorer.md).
 
 Live browser verification covered the pinned portfolio's 506-line app/page.tsx,
-navigation to line 450 (the 401–506 page), literal text search to line 84,
+navigation to line 450 (the 401â€“506 page), literal text search to line 84,
 following an import to components/ui/button.tsx and returning with browser Back
 to the same snapshot and line. A file-switching reconciliation bug found during
 verification was corrected; the reader no longer retains an old file panel.
@@ -231,6 +325,6 @@ Keep the web application at the root while the first worker is verified. `worker
 
 ## Import increment and next security gates
 
-Direct user table writes remain denied. Import/cancellation functions bind ownership and quota; the worker independently rechecks repository public visibility, ID and pinned commit. Migration 003 revokes direct worker table mutation and permits only lease-checked lifecycle/publication functions. See [worker setup and limitations](analysis-worker.md). Do not grant worker membership to Supabase API roles or use an owner/service-role connection. Migration 003 and runner provisioning have been completed in the development project. Development process mode is not an OS sandbox; the Docker security gate remains unverified until Docker is available.
+Direct user table writes remain denied. Import/cancellation functions bind ownership and quota; the worker independently rechecks repository public visibility, ID and pinned commit. Migration 003 revokes direct worker table mutation and permits only lease-checked lifecycle/publication functions. See [worker setup and limitations](analysis-worker.md). Do not grant worker membership to Supabase API roles or use an owner/service-role connection. Migration 003 and runner provisioning have been completed in the development project. Development process mode is not an OS sandbox. Docker isolation and the final image vulnerability gate are now verified locally; target-host verification remains required.
 
 The database tests execute the actual migration in PGlite (PostgreSQL WebAssembly). They model Supabase's `auth.users`, `auth.uid()` and `auth.jwt()` interfaces; they do not test GoTrue, PostgREST, production role provisioning or email delivery. Test those against an isolated Supabase project before launch.

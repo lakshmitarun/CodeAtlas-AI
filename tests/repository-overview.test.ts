@@ -76,7 +76,7 @@ describe("verified manifest loading", () => {
   function fetcher(mutator: (body: Record<string, unknown>, path: string) => void = () => {}) {
     return vi.fn(async (url: RequestInfo | URL) => {
       const file = graph.files.find(file => String(url) === `/api/files/${file.id}/source`)!;
-      const body = { fileId: file.id, snapshotId: graph.snapshotId, path: file.path, commitSha: graph.commitSha, content: source.find(item => item.path === file.path)!.content, totalLines: file.lineCount };
+      const body = { redaction:{version:1,maskedValues:0}, fileId: file.id, snapshotId: graph.snapshotId, path: file.path, commitSha: graph.commitSha, content: source.find(item => item.path === file.path)!.content, totalLines: file.lineCount };
       mutator(body, file.path);
       return Response.json({ source: body });
     });

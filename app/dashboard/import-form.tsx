@@ -13,6 +13,8 @@ export const importMessages: Record<string, string> = {
   EMPTY_REPOSITORY: "This repository has no commits to import yet.",
   REPOSITORY_ID_CHANGED: "The repository identity changed. Import its current URL as a new project.",
   GITHUB_RATE_LIMIT: "GitHub's request limit was reached. Try again after the wait time below.",
+  IP_RATE_LIMIT: "Too many requests from this network. Wait before trying again.",
+  ABUSE_PROTECTION_UNAVAILABLE: "Request protection is temporarily unavailable. Please try again shortly.",
   IMPORT_RATE_LIMIT: "The import allowance was reached. Try again in an hour.",
   ACTIVE_JOB_EXISTS: "You already have a queued or running analysis. Cancel it before importing another repository.",
   PROJECT_LIMIT: "Your workspace has reached its 20-project limit.",

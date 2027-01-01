@@ -1,4 +1,5 @@
 import "server-only";
+import { redactSource } from "../source-redaction";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ownerSchema, repoSchema, repositoryMetadataSchema } from "./repository";
@@ -41,7 +42,7 @@ export async function loadPinnedSource(input: SourceInput, fetcher: typeof fetch
     try { content = new TextDecoder("utf-8", { fatal: true }).decode(buffer); } catch { throw new SourceError("SOURCE_UNAVAILABLE"); }
     // Match the worker's UTF-8 decoding, including removal of a UTF-8 BOM.
     if (Buffer.byteLength(content) !== file.sizeBytes || createHash("sha256").update(content).digest("hex") !== file.contentHash || content.split(/\r\n|\r|\n/).length !== file.lineCount) throw new SourceError("SOURCE_MISMATCH", 409);
-    return { content, commitSha: file.commitSha, path: file.path };
+    return { ...redactSource(content, file.path), commitSha: file.commitSha, path: file.path };
   } catch (error) {
     if (error instanceof SourceError) throw error;
     if (error instanceof GitHubError) {

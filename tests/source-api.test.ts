@@ -24,7 +24,7 @@ beforeEach(() => {
   records = { findings: { id, snapshot_id: "snapshot", file_id: "file", line_start: 2, line_end: 2 }, snapshots: { id: "snapshot", project_id: "project", commit_sha: "a".repeat(40), status: "succeeded" }, projects: { owner: "octocat", repo: "Hello-World", github_repo_id: 123 }, repository_files: { path: "src/a.ts", content_hash: "b".repeat(64), size_bytes: 12, line_count: 4 } };
   getUser.mockResolvedValue({ data: { user: { id: "owner", is_anonymous: false } }, error: null });
   vi.mocked(createSupabaseServerClient).mockResolvedValue({ auth: { getUser }, from } as unknown as Awaited<ReturnType<typeof createSupabaseServerClient>>);
-  vi.mocked(loadPinnedSource).mockResolvedValue({ content: 'first\n<script>alert("unsafe")</script>\nthird\nfourth', commitSha: "a".repeat(40), path: "src/a.ts" });
+  vi.mocked(loadPinnedSource).mockResolvedValue({ redaction:{version:1,maskedValues:0}, content: 'first\n<script>alert("unsafe")</script>\nthird\nfourth', commitSha: "a".repeat(40), path: "src/a.ts" });
 });
 describe("finding source authorization", () => {
   it("denies unsigned and anonymous sessions before reading records or contacting GitHub", async () => {

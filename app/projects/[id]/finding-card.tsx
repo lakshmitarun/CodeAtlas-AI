@@ -13,7 +13,7 @@ export function FindingCard({ finding, sourceUrl, onShowSource, explorerUrl }: {
     <div className="finding-detail"><p className="finding-assessment">{findingAssessment(finding.ruleId)}</p><h4>What was detected</h4><p>{guide.meaning}</p><div className="finding-observation"><strong>Source observation</strong><p>{finding.message}</p></div><p className="guide-caution">{guide.caution}</p>
       <div className="finding-decision"><h4>Before you change the code</h4><p>{guide.confirm}</p><details className="finding-context"><summary>When this may be intentional</summary><p>{guide.reviewContext}</p></details></div>
       <h4>Why it matters</h4><p>{guide.whyItMatters}</p>
-      <h4>Where to investigate</h4><a href={sourceUrl(finding.path, finding.lineStart, finding.lineEnd)} target="_blank" rel="noopener noreferrer">{finding.path} · line {finding.lineStart}{finding.lineEnd !== finding.lineStart ? `–${finding.lineEnd}` : ""} <ArrowUpRight size={13} /></a>
+      <h4>Where to investigate</h4><a href={sourceUrl(finding.path, finding.lineStart, finding.lineEnd)} target="_blank" rel="noopener noreferrer">{finding.path} · line {finding.lineStart}{finding.lineEnd !== finding.lineStart ? `–${finding.lineEnd}` : ""} · GitHub original (unmasked) <ArrowUpRight size={13} /></a>
       {explorerUrl&&<Link href={explorerUrl}>Open full file in explorer</Link>}
       {onShowSource ? <button className="secondary small-button" onClick={onShowSource}>Show reported lines in file</button> : opened && <SourceViewer findingId={finding.id} expectedPath={finding.path} />}
       <h4>How to investigate and fix</h4><ol className="fix-checklist">{guide.steps.map((step) => <li key={step}>{step}</li>)}</ol>

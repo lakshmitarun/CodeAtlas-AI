@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, FileCode2, LoaderCircle, RefreshCw, TriangleAlert } from "lucide-react";
+import { SourceRedactionNotice } from "./source-redaction-notice";
 import { sourceViewSchema, type SourceView } from "@/lib/source-window";
 
 const errorMessages: Record<string, string> = {
@@ -9,6 +10,8 @@ const errorMessages: Record<string, string> = {
   SOURCE_MISMATCH: "The downloaded file does not match the analyzed snapshot. It has not been displayed because its line numbers may be misleading.",
   GITHUB_RATE_LIMIT: "GitHub's source request limit has been reached. Wait before trying again, or use the pinned GitHub link.",
   SOURCE_TIMEOUT: "GitHub took too long to respond. You can retry loading this file.",
+  IP_RATE_LIMIT: "Too many requests from this network. Wait before trying again.",
+  ABUSE_PROTECTION_UNAVAILABLE: "Request protection is temporarily unavailable. Please try again shortly.",
   SOURCE_UNAVAILABLE: "The pinned source could not be loaded. The repository may be unavailable or no longer public.",
 };
 
@@ -44,11 +47,11 @@ export function SourceViewer({ findingId, expectedPath }: { findingId: string; e
     <div className="source-viewer-heading"><span><FileCode2 size={16} />Code at the reported location</span>{source && <button className="secondary small-button" onClick={copyReference}>{copyMessage === "Reference copied" ? <Check size={13} /> : <Copy size={13} />}Copy reference</button>}</div>
     {!source && !error && <div className="source-viewer-status" role="status"><LoaderCircle size={20} className="spinning" /><span>Loading and verifying the code from this scan’s commit…</span></div>}
     {error && <div className="source-viewer-status source-viewer-error" role="alert"><TriangleAlert size={22} /><p>{error}</p><button className="secondary small-button" onClick={() => setRetry((value) => value + 1)}><RefreshCw size={13} />Retry loading code</button></div>}
-    {source && <><div className="source-file-bar"><code>{source.path}</code><span>Verified against scan · commit {source.commitSha.slice(0, 7)}</span></div>
-      <p className="source-line-explanation">Highlighted {source.focusStart === source.focusEnd ? `line ${source.focusStart} is` : `lines ${source.focusStart}–${source.focusEnd} are`} where this pattern was reported. Read the surrounding code and the review steps below before deciding on a change.</p>
+    {source && <><div className="source-file-bar"><code>{source.path}</code><span>Original verified against scan · commit {source.commitSha.slice(0, 7)}</span></div>
+      <SourceRedactionNotice redaction={source.redaction}/><p className="source-line-explanation">Highlighted {source.focusStart === source.focusEnd ? `line ${source.focusStart} is` : `lines ${source.focusStart}–${source.focusEnd} are`} where this pattern was reported. Read the surrounding code and the review steps below before deciding on a change.</p>
       <div className="source-code-viewport" ref={viewport} tabIndex={0} aria-label={`Read-only ${source.path}, reported lines ${source.focusStart} to ${source.focusEnd}`}><pre className="source-code"><code>{source.lines.map((line) => <span key={line.number} ref={line.number === source.focusStart ? focused : undefined} className={`source-code-line ${line.highlighted ? "is-reported" : ""}`} aria-label={line.highlighted ? `Reported line ${line.number}` : undefined}><span className="source-line-number" aria-hidden="true">{line.number}</span><span className="source-line-text">{line.text || " "}</span></span>)}</code></pre></div>
       <div className="source-viewer-footer"><span>Lines {source.startLine}–{source.endLine} of {source.totalLines} · read-only</span>{(context < 60 || loading) && (source.hasEarlier || source.hasLater) && <button className="secondary small-button" disabled={loading} onClick={() => setContext((value) => Math.min(60, value * 2))}>{loading ? "Loading surrounding code…" : "Show more surrounding code"}</button>}</div>
-      {source.clippedFinding && <p className="source-context-note">This finding spans more than the viewer’s 200-line window. The pinned GitHub link opens the complete file.</p>}
+      {source.clippedFinding && <p className="source-context-note">This finding spans more than the viewer’s 200-line window. The pinned GitHub link opens the complete original, unmasked file.</p>}
       {copyMessage && <p className="source-context-note" role="status">{copyMessage}</p>}
     </>}
   </section>;

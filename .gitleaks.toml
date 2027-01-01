@@ -1,0 +1,33 @@
+title = "CodeAtlas repository secret policy"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "codeatlas-database-credential"
+description = "Credentials in a database URI"
+regex = '''(?i)(?:postgres(?:ql)?|mongodb(?:\+srv)?|mysql|rediss?)://[^\s:/@"']+:([^\s/@"']+)@'''
+secretGroup = 1
+keywords = ["postgres", "mongodb", "mysql", "redis"]
+
+# Only known synthetic DB literals in these exact fixture files are exempt.
+# These exceptions do not exempt other rules or different values in tests.
+[[rules.allowlists]]
+description = "Synthetic database configuration and redaction fixtures"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^tests/(worker-tls|worker-database|worker|worker-role|worker-reliability|sandbox-policy|vercel-sandbox|source-redaction)\.test\.ts$''']
+regexes = ['^(pass|test|secret|synthetic-pass|fake-test-password)$']
+
+[[rules.allowlists]]
+description = "Disposable CI PostgreSQL service only"
+condition = "AND"
+regexTarget = "secret"
+paths = ['''^\.github/workflows/ci\.yml$''']
+regexes = ['^ephemeral-ci-admin$']
+
+[[rules]]
+id = "codeatlas-groq-token"
+description = "Groq API token"
+regex = '''\bgsk_[A-Za-z0-9]{40,}\b'''
+keywords = ["gsk_"]

@@ -1,5 +1,6 @@
 "use server";
 
+import { enforceAuthAbuse } from "@/lib/auth-abuse";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -7,6 +8,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 const passwordSchema = z.string().min(12).max(128);
 
 export async function updatePassword(form: FormData) {
+  await enforceAuthAbuse("password");
   const password = passwordSchema.safeParse(form.get("password"));
   if (!password.success) redirect("/reset-password?message=invalid");
   if (form.get("confirmPassword") !== password.data) redirect("/reset-password?message=mismatch");

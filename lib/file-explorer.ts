@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { sourceRedactionSchema } from "./source-display";
 import type { GraphData, GraphFile } from "./graph";
 
-export const fileSourceSchema=z.object({fileId:z.uuid(),snapshotId:z.uuid(),path:z.string().min(1).max(1024),commitSha:z.string().regex(/^[a-f0-9]{40}$/),content:z.string().max(262144),totalLines:z.number().int().min(1).max(262145)});
+export const fileSourceSchema=z.object({fileId:z.uuid(),snapshotId:z.uuid(),path:z.string().min(1).max(1024),commitSha:z.string().regex(/^[a-f0-9]{40}$/),redaction:sourceRedactionSchema,content:z.string().max(262144),totalLines:z.number().int().min(1).max(262145)});
 export type FileSource=z.infer<typeof fileSourceSchema>;
 export const fileFindingSchema=z.object({id:z.uuid(),ruleId:z.string().max(100),severity:z.enum(["info","low","medium","high","critical"]),confidence:z.enum(["low","medium","high"]),path:z.string().min(1).max(1024),lineStart:z.number().int().positive(),lineEnd:z.number().int().positive(),message:z.string().max(1000),remediation:z.string().max(1000)});
 export const fileFindingsSchema=z.object({fileId:z.uuid(),snapshotId:z.uuid(),commitSha:z.string().regex(/^[a-f0-9]{40}$/),findings:z.array(fileFindingSchema).max(50),total:z.number().int().min(0).max(5000),offset:z.number().int().min(0).max(4950),hasMore:z.boolean()}).refine(value=>value.findings.length===Math.max(0,Math.min(50,value.total-value.offset))&&value.hasMore===(value.offset+value.findings.length<value.total),"Incomplete findings page");

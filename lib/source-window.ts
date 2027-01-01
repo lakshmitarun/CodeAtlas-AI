@@ -1,5 +1,6 @@
 import { z } from "zod";
-export const sourceViewSchema = z.object({ path: z.string().min(1).max(1024), commitSha: z.string().regex(/^[a-f0-9]{40}$/),
+import { sourceRedactionSchema } from "./source-display";
+export const sourceViewSchema = z.object({ redaction:sourceRedactionSchema, path: z.string().min(1).max(1024), commitSha: z.string().regex(/^[a-f0-9]{40}$/),
   lines: z.array(z.object({ number: z.number().int().positive(), text: z.string().max(262144), highlighted: z.boolean() })).min(1).max(200),
   totalLines: z.number().int().positive(), startLine: z.number().int().positive(), endLine: z.number().int().positive(),
   focusStart: z.number().int().positive(), focusEnd: z.number().int().positive(), hasEarlier: z.boolean(), hasLater: z.boolean(), clippedFinding: z.boolean() });

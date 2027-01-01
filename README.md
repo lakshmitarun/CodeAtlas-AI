@@ -23,7 +23,17 @@ Email password recovery is available from **Forgot password?** on sign in. It
 uses the existing callback and Supabase email service; see [recovery setup and
 testing](docs/password-recovery.md). No new SQL or environment keys are required.
 
-Import and the worker work without a GitHub token within GitHub's public request allowance. Optionally set public-read `GITHUB_TOKEN` separately in each process's environment. The worker requires `WORKER_DATABASE_URL` in `.env.worker`; the web app does not. No source is sent to an AI provider. Groq and Redis are not required.
+Import and the worker work without a GitHub token within GitHub's public request allowance. Optionally set public-read `GITHUB_TOKEN` separately in each process's environment. The worker requires `WORKER_DATABASE_URL` in `.env.worker`; the web app does not. No source is sent to an AI provider. Groq is not required. Production web abuse protection requires the server-only
+Redis REST/HMAC settings in [production setup](docs/production-abuse-protection.md);
+local development uses the same caps in memory. The worker queue remains PostgreSQL.
+
+## Website deployment
+
+The Next.js website uses Vercel and the existing database/authentication stays on
+Supabase. A separate Vercel Daemon/Sandbox worker is implemented locally, with its
+instance count disabled until cloud verification passes. The local worker remains
+available. See [website setup](docs/deployment.md) and [hosted worker verification](docs/vercel-worker.md).
+No Vercel deployment has been created yet; public launch waits for remaining work.
 
 ## Verification
 
@@ -59,3 +69,11 @@ The [finding code viewer](docs/code-viewer.md) displays verified source from the
 Open an analyzed repository from the dashboard. Switch between folder and file dependency maps, filter by path or top-level directory, and select nodes or connections to inspect import evidence. Drag the canvas or scroll to move; use the direction buttons for precise panning, +/− or pinch to zoom, and Fit map to see the whole graph. Large maps start at a readable zoom with bounded panning. Source links point to the analyzed commit. The Files tab searches the complete loaded inventory and paginates it; Findings currently shows up to 100 stored findings.
 
 The graph API requires an authenticated owner and a completed snapshot. It reads all bounded dependency pages rather than silently truncating at Supabase's response limit. The canvas draws at most 250 nodes and 2,000 grouped connections and shows an explicit limit notice; narrow the filters for large repositories. JSON export contains the complete stored graph, up to the API bounds of 1,000 files and 20,000 import records. Unresolved imports and analysis limitations remain visible. No additional migration or environment setting is needed for this interface.
+
+## Repository secret checks
+
+Before release, run `npm run secrets:install`, `npm run secrets:test` and
+`npm run secrets:scan`. The pinned scanner checks reachable history and
+tracked/non-ignored working files, emits location-only results and runs in CI.
+See [secret-scanning instructions and limitations](docs/secret-scanning.md).
+No deployment or application API key is needed for these checks.

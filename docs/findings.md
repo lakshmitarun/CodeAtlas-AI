@@ -1,3 +1,7 @@
+> Current quota policy: migration 021 retires all local hourly/snapshot exceptions.
+> Do not apply historical development overrides described below.
+> See [production protection](production-abuse-protection.md).
+
 # Findings and fix guidance (v9)
 
 ## Global browsing
@@ -113,6 +117,6 @@ used for unrelated global caches are allowed, while traced builtin writes or
 unknown escapes in relevant code keep the warning. Both upgrades preserve quota
 customizations and completed snapshots.
 
-`supabase/dev/local-snapshot-testing.sql` now targets v11 for fresh development
+the retired local snapshot override now targets v11 for fresh development
 setup after migration 013. Do not apply an older form after the upgrade, since it would replace the
 versioned importer. Existing completed snapshots stay intact.
