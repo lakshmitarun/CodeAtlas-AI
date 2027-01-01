@@ -9,6 +9,9 @@ import {dockerEnvironment,parserImage} from '../worker/sandbox-policy';
 const scanner='aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36';
 const exec=promisify(execFile);
 const docker=(args:string[])=>exec('docker',args,{env:dockerEnvironment(),windowsHide:true,timeout:900000,maxBuffer:2*1024*1024});
+// A capability-free root container cannot write a Linux runner-owned 0755
+// report directory. Match the host user instead of widening bind permissions.
+const scannerUser=`${process.getuid?.()??10001}:${process.getgid?.()??10001}`;
 async function container(args:string[]) {
   const name=`codeatlas-image-scan-${randomUUID()}`;
   try{return await docker(['run','--rm','--pull=never','--name',name,...args]);}
@@ -21,7 +24,7 @@ const root=resolve('coverage/image-scan'),cache=join(root,'cache');
 const worker=process.argv.includes('--worker');
 const targetImage=worker?'codeatlas-worker:vercel':parserImage;
 const reportPrefix=worker?'vercel-worker':'parser-image';
-const summary:{status:'failed'|'passed';checkedAt:string;scanner:string;imageId?:string;database?:unknown;counts?:Record<string,number>;code?:string}={status:'failed',checkedAt:new Date().toISOString(),scanner};
+const summary:{status:'failed'|'passed';checkedAt:string;scanner:string;imageId?:string;database?:unknown;counts?:Record<string,number>;code?:string;stage?:string}={status:'failed',checkedAt:new Date().toISOString(),scanner};
 let temporary:string|undefined;
 try {
   await mkdir(cache,{recursive:true});
@@ -30,8 +33,9 @@ try {
   if(!/^sha256:[a-f0-9]{64}$/.test(image.Id))throw new Error('INVALID_IMAGE_ID');
   summary.imageId=image.Id;
   console.log('Downloading pinned scanner and public advisories (no parser image mounted).');
+  summary.stage='download-advisories';
   await docker(['pull',scanner]);
-  await container(['--cpus=1','--memory=1g',
+  await container(['--user',scannerUser,'--cpus=1','--memory=1g',
     '--mount',`type=bind,source=${cache},target=/cache`,scanner,'image',
     '--download-db-only','--cache-dir','/cache','--disable-telemetry','--skip-version-check','--no-progress']);
   summary.database=JSON.parse(await readFile(join(cache,'db','metadata.json'),'utf8'));
@@ -43,7 +47,8 @@ try {
   await mkdir(output);
   await docker(['image','save','--output',archive,image.Id]);
   console.log(`Scanning ${image.Id} with networking disabled.`);
-  await container(['--network=none','--read-only','--cap-drop=ALL',
+  summary.stage='offline-image-scan';
+  await container(['--user',scannerUser,'--network=none','--read-only','--cap-drop=ALL',
     '--security-opt=no-new-privileges','--cpus=1','--memory=1g','--pids-limit=128',
     '--tmpfs=/tmp:rw,noexec,nosuid,nodev,size=512m',
     '--mount',`type=bind,source=${archive},target=/image.tar,readonly`,
@@ -53,6 +58,7 @@ try {
     '--scanners','vuln','--offline-scan','--skip-db-update','--skip-java-db-update',
     '--skip-check-update','--skip-version-check','--disable-telemetry','--ignorefile','',
     '--config','','--parallel','1','--exit-on-eol','1','--format','json','--output','/report/result.json']);
+  summary.stage='validate-report';
   const raw=await readFile(join(output,'result.json'),'utf8');
   const report=JSON.parse(raw);
   if(!Array.isArray(report.Results)||!report.Results.some((r:{Class?:string})=>r.Class==='os-pkgs')||
@@ -71,6 +77,7 @@ try {
 } catch(error) {
   const known=['INVALID_IMAGE_ID','INCOMPLETE_IMAGE_SCAN','SIGNIFICANT_IMAGE_VULNERABILITIES','SCANNER_CLEANUP_FAILED','STALE_ADVISORY_DATABASE'];
   summary.code=error instanceof Error&&known.includes(error.message)?error.message:'IMAGE_SCAN_FAILED';
+  if(summary.code==='IMAGE_SCAN_FAILED'&&error&&typeof error==='object'&&'stderr' in error&&/permission denied|operation not permitted/i.test(String(error.stderr)))summary.code='SCANNER_FILESYSTEM_ACCESS_DENIED';
   console.error(summary.code);
   process.exitCode=1;
 } finally {
