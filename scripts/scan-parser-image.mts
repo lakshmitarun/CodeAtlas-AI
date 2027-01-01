@@ -11,7 +11,9 @@ const exec=promisify(execFile);
 const docker=(args:string[])=>exec('docker',args,{env:dockerEnvironment(),windowsHide:true,timeout:900000,maxBuffer:2*1024*1024});
 // A capability-free root container cannot write a Linux runner-owned 0755
 // report directory. Match the host user instead of widening bind permissions.
-const scannerUser=`${process.getuid?.()??10001}:${process.getgid?.()??10001}`;
+// Docker Desktop presents Windows bind mounts as UID 0; native Linux mounts
+// retain the host runner's actual UID/GID.
+const scannerUser=process.platform==='win32'?'0:0':`${process.getuid!()}:${process.getgid!()}`;
 async function container(args:string[]) {
   const name=`codeatlas-image-scan-${randomUUID()}`;
   try{return await docker(['run','--rm','--pull=never','--name',name,...args]);}
